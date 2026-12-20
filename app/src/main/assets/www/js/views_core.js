@@ -55,7 +55,6 @@ Views.home = function (view) {
   ]);
 
   view.innerHTML = h;
-  bindRows(view);
 
   /* Roulette behavior */
   var btn = document.getElementById('roulette-btn');
@@ -98,19 +97,11 @@ Views.more = function (view) {
     ['settings', 'Settings & About', 'Themes, animations, data reset', 'gear']
   ]);
   h += '<div class="card"><div class="card-title">' + icon('info') + 'About</div>' +
-    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 is an offline companion app for Monster Hunter 4 Ultimate, a community continuation of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
+    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 Remade is an offline companion app for Monster Hunter 4 Ultimate, a community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Game data compiled by the community and originally sourced from <span class="gold">Kiranico</span>. Monster Hunter is a trademark of Capcom. This is a fan-made, non-commercial reference tool under the MIT license.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Source code: <span class="gold">github.com/Kesurage/MonsterHunter4UDatabase</span></p></div>';
   view.innerHTML = h;
-  bindRows(view);
 };
-
-function bindRows(root) {
-  var rows = root.querySelectorAll('.row[data-go], .menu-item[data-go]');
-  for (var i = 0; i < rows.length; i++) {
-    rows[i].onclick = function () { MH.go(this.getAttribute('data-go')); };
-  }
-}
 
 /* ============================================================ SETTINGS */
 
@@ -153,7 +144,7 @@ Views.settings = function (view) {
     '<div style="margin-top:10px"><button class="btn ghost small" id="reset-all">Clear favorites, saved sets & kinsect plan</button></div></div>';
 
   h += '<div class="card"><div class="card-title">' + icon('info') + 'About</div>' +
-    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 is an offline companion app for Monster Hunter 4 Ultimate, a community continuation of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
+    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 Remade is an offline companion app for Monster Hunter 4 Ultimate, a community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Game data compiled by the community and originally sourced from <span class="gold">Kiranico</span>. Monster Hunter is a trademark of Capcom. This is a fan-made, non-commercial reference tool under the MIT license.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Source code: <span class="gold">github.com/Kesurage/MonsterHunter4UDatabase</span></p></div>';
 
@@ -190,7 +181,7 @@ Views.settings = function (view) {
     MH.state.asb = null;
     MH.save();
     toast('Cleared. Refreshing…');
-    setTimeout(function () { Views.settings(view); }, 400);
+    setTimeout(function () { Views.settings(view); }, 250);
   };
 };
 
@@ -238,7 +229,6 @@ Views.favorites = function (view) {
       h += '<div class="card" style="text-align:center"><div class="hint">Nothing starred yet. Tap the star on any monster, weapon, armor or item and it will show up here.</div></div>';
     }
     view.innerHTML = h;
-    bindRows(view);
     MH.bindFavButtons(view);
   });
 };

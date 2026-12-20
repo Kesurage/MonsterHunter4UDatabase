@@ -65,7 +65,7 @@
   --ease: cubic-bezier(.2, .7, .3, 1);
 }
 
-* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: rgba(210,75,58,0.14); }
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: rgba(210,75,58,0.14); touch-action: manipulation; }
 html, body { height: 100%; }
 
 body {
@@ -117,12 +117,14 @@ body {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
-#view .card, #view .menu { -webkit-animation: riseIn .16s var(--ease) 1 both; animation: riseIn .16s var(--ease) 1 both; }
-#view .card:nth-child(2), #view .menu:nth-child(2) { animation-delay: .02s; }
-#view .card:nth-child(n+3), #view .menu:nth-child(n+3) { animation-delay: .05s; }
+/* one quick entrance per panel — no stagger, so taps land where buttons are */
+#view .card, #view .menu { -webkit-animation: riseIn .13s var(--ease) 1 both; animation: riseIn .13s var(--ease) 1 both; }
+/* big pages skip per-card motion entirely: instant content, no jank */
+#view.heavy .card, #view.heavy .menu { -webkit-animation: none; animation: none; }
 
-/* bar fills (weakness / probability) — widths set by animateBars() */
-.wk-fill, .pb-fill { transition: width .5s var(--ease); }
+/* bar fills (weakness / probability) — scaleX only: GPU-composited, zero layout */
+.wk-fill, .pb-fill { width: 100%; -webkit-transform-origin: 0 50%; transform-origin: 0 50%; -webkit-transition: -webkit-transform .5s var(--ease); transition: transform .5s var(--ease); }
+body.no-anim .wk-fill, body.no-anim .pb-fill { -webkit-transition: none; transition: none; }
 
 @keyframes pressPulse { from { opacity: .45; } to { opacity: 1; } }
 @keyframes spinBug { to { transform: rotate(360deg); } }
@@ -133,7 +135,7 @@ body {
   position: fixed; inset: 0; z-index: 200; background: #0d0a07;
   display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
   -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
-  -webkit-transition: opacity .45s ease; transition: opacity .45s ease;
+  -webkit-transition: opacity .3s ease; transition: opacity .3s ease;
 }
 #splash.done { opacity: 0; pointer-events: none; }
 #splash .sp-ring {
@@ -142,6 +144,7 @@ body {
   display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
   animation: splashPop .6s var(--ease) 1 both;
 }
+#splash .sp-ring img { width: 92px; height: 92px; border-radius: 20px; }
 #splash .sp-ring .ic { width: 64px; height: 64px; color: var(--crimson-hi); }
 @keyframes splashPop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
 #splash .sp-title {
@@ -387,7 +390,7 @@ body {
 .menu-item .m-sub { font-size: 11px; color: var(--text-dim); margin-top: 1px; font-family: 'Barlow Semi Condensed', Verdana, Tahoma, Arial, sans-serif; }
 .menu-item .r-arrow { color: var(--gold-dim); font-size: 12px; margin-left: 6px; -webkit-transition: transform .15s; transition: transform .15s; }
 .menu-item:active { background: linear-gradient(rgba(176,58,44,.28), rgba(176,58,44,.12)); }
-.menu-item:active .r-arrow { color: var(--gold); transform: translateX(3px);  background: #3a2a1a; }
+.menu-item:active .r-arrow { color: var(--gold); transform: translateX(3px); }
 
 /* the game's item-slot look, used for every icon so nothing looks uneven */
 .slot-ic, .r-ic {
@@ -500,35 +503,9 @@ body {
 .m-card .m-slot { width: 96px; height: 96px; margin: 0 auto; }
 .m-card .m-name { font-family: 'Oswald', Arial, sans-serif; font-weight: 600; font-size: 13px; letter-spacing: .5px; margin-top: 6px; color: #f0e0bc; }
 .m-card .m-cls { font-size: 10px; color: var(--text-dim); letter-spacing: 1.4px; text-transform: uppercase; margin-top: 2px; font-family: 'Barlow Semi Condensed', Verdana, Tahoma, Arial, sans-serif; }
-.m-card:active {  background: #3a2a1a; }
+.m-card:active { background: linear-gradient(rgba(176,58,44,.28), rgba(176,58,44,.12)); }
 
-/* family card */
-.fam-members { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-top: 10px; }
-.fam-head { cursor: pointer; }
-.fam-head .slot-ic.lg { -webkit-transition: transform .18s var(--ease); transition: transform .18s var(--ease); }
-.fam-card:active .fam-head .slot-ic.lg {  background: #3a2a1a; }
-.fam-caret { color: var(--gold-dim); -webkit-flex-shrink: 0; flex-shrink: 0; -webkit-transition: transform .22s var(--ease); transition: transform .22s var(--ease); }
-.fam-caret .ic { width: 20px; height: 20px; }
-.fam-card.fam-open .fam-caret { transform: rotate(180deg); color: var(--gold); }
-.fam-card:not(.fam-single) .fam-fold {
-  max-height: 0; overflow: hidden; margin-top: 0 !important;
-  -webkit-transition: max-height .25s var(--ease); transition: max-height .25s var(--ease);
-}
-.fam-card.fam-open:not(.fam-single) .fam-fold { margin-top: 10px !important; }
-.fam-chip {
-  display: -webkit-inline-flex; display: inline-flex;
-  -webkit-align-items: center; align-items: center;
-  background: linear-gradient(#1b1510, #120e0a);
-  border: 1px solid var(--frame-hi);
-  border-radius: 9px;
-  padding: 3px 10px 3px 4px; margin: 3px;
-  cursor: pointer;
-  -webkit-transition: border-color .15s; transition: border-color .15s;
-}
-.fam-chip .slot-ic { width: 34px; height: 34px; border-radius: 7px; margin-right: 8px; }
-.fam-chip .f-name { font-size: 12px; font-weight: 700; color: #e8d7b2; }
-.fam-chip .f-sub { font-size: 9px; color: var(--text-dim); letter-spacing: 1.2px; text-transform: uppercase; }
-.fam-chip:active { border-color: var(--crimson-hi); }
+/* family card members (monster detail family tree uses plain rows) */
 
 /* ==========================================================================
    Detail pages
@@ -571,7 +548,7 @@ table.tbl tr:last-child td { border-bottom: none; }
 table.tbl td.num, table.tbl th.num { text-align: right; }
 table.tbl .hi { color: #ffd77a; font-weight: 700; }
 table.tbl .hi2 { color: #ff9a5e; font-weight: 700; }
-.tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; border-radius: 10px; }
+.tbl-wrap { overflow-x: auto; overscroll-behavior-x: contain; border-radius: 10px; }
 
 /* Elements */
 .el-chip {
@@ -641,7 +618,9 @@ table.tbl .hi2 { color: #ff9a5e; font-weight: 700; }
 .tree-row .t-name { font-size: 13.5px; font-weight: 600; letter-spacing: .4px; color: #eeddc2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree-row .t-sub { font-size: 11px; color: var(--text-dim); font-family: 'Barlow Semi Condensed', Verdana, Tahoma, Arial, sans-serif; }
 .tree-row .t-atk { text-align: right; font-size: 11.5px; color: #d9cbb2; white-space: nowrap; font-family: 'Barlow Semi Condensed', Verdana, Tahoma, Arial, sans-serif; }
-.tree-kids { margin-left: 16px; border-left: 1px dotted var(--gold-dim); padding-left: 8px; overflow: hidden; -webkit-transition: max-height .22s var(--ease); transition: max-height .22s var(--ease); }
+/* Weapon tree: folds are instant (responsive), only the caret rotates */
+.tree-kids { margin-left: 16px; border-left: 1px dotted var(--gold-dim); padding-left: 8px; overflow: hidden; }
+.tree-node:not(.open) > .tree-kids { display: none; }
 .tree-caret { color: var(--gold-dim); -webkit-flex-shrink: 0; flex-shrink: 0; padding: 5px; -webkit-transition: transform .18s var(--ease); transition: transform .18s var(--ease); }
 .tree-leaf .tree-caret { visibility: hidden; }
 .tree-row .t-final { color: var(--gold); }
@@ -729,7 +708,7 @@ table.tbl .hi2 { color: #ff9a5e; font-weight: 700; }
 .modal-head h2 { font-size: 14.5px; font-weight: 600; color: #f0dcab; -webkit-flex: 1; flex: 1; letter-spacing: 1.8px; text-transform: uppercase; }
 .modal-body { padding: 12px; overflow-y: auto; }
 
-/* Toast */
+/* Toast — never intercepts taps under it */
 .toast {
   position: fixed; bottom: 86px; left: 50%; -webkit-transform: translateX(-50%); transform: translateX(-50%);
   background: linear-gradient(#3a2c1e, #2a1f15);
@@ -738,6 +717,7 @@ table.tbl .hi2 { color: #ff9a5e; font-weight: 700; }
   box-shadow: 0 2px 5px rgba(0,0,0,.35);
   padding: 9px 17px; font-size: 12.5px; z-index: 120;
   white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis;
+  pointer-events: none;
   -webkit-animation: toastIn .25s var(--ease) 1; animation: toastIn .25s var(--ease) 1;
 }
 @keyframes toastIn { from { opacity: 0; -webkit-transform: translate(-50%, 14px); transform: translate(-50%, 14px); } to { opacity: 1; -webkit-transform: translate(-50%, 0); transform: translate(-50%, 0); } }
@@ -789,9 +769,6 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   #particles { display: none; }
-}
-
-/* Tap ripple — the game's menu select flash */
 }
 
 /* body scroll lock while modal/search open */
@@ -890,7 +867,7 @@ body[data-theme="verdant"] {
   background: #1b1510; min-width: 74px;
   -webkit-transition: border-color .15s, transform .1s; transition: border-color .15s, transform .1s;
 }
-.swatch:active {  background: #3a2a1a; }
+.swatch:active { background: #3a2a1a; }
 .swatch.active { border-color: var(--gold); box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
 .swatch .sw-dots { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; margin-bottom: 5px; }
 .swatch .sw-dots i { width: 13px; height: 13px; border-radius: 3px; margin: 0 2px; display: inline-block; border: 1px solid rgba(0,0,0,.5); }
@@ -900,11 +877,9 @@ body[data-theme="verdant"] {
 .tree-hit { background: rgba(226,180,101,.18); border-color: var(--gold); }
 
 
-/* render rows only as they approach the screen — huge lists stay smooth */
-.row, .menu-item, .ks-feed-row, .fam-chip {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 56px;
-}
+/* Note: long lists intentionally do NOT use content-visibility here —
+   its deferred layout misplaces hit targets right after scrolling on
+   several WebView builds, which caused taps that miss or need a second try. */
 
 /* animations switch: nothing moves unless it is turned on in Settings */
 body.no-anim #view.screen-in,

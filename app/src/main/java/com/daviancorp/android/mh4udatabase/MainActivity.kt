@@ -71,6 +71,10 @@ class MainActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             allowContentAccess = false
             mediaPlaybackRequiresUserGesture = false
+            // No zoom at all: double-taps always tap buttons (never zoom),
+            // so no press is ever eaten by a zoom gesture.
+            setSupportZoom(false)
+            builtInZoomControls = false
             // System font scale support
             @Suppress("DEPRECATION")
             textZoom = resources.configuration.fontScale.let { fs -> (fs * 100).toInt() }
@@ -119,7 +123,7 @@ class MainActivity : AppCompatActivity() {
                         finish()
                     }
                 }
-                handler.postDelayed(timeout, 600)
+                handler.postDelayed(timeout, 400)
                 webView.evaluateJavascript("MH.androidBack()") { result ->
                     handler.removeCallbacks(timeout)
                     waitingForJs = false

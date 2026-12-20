@@ -64,7 +64,8 @@ Views.weaponTree = function (view, cls) {
       var sub = [];
       if (w.el) sub.push(w.el + ' ' + (w.elatk || ''));
       if (w.aff) sub.push((w.aff > 0 ? '+' : '') + w.aff + '%');
-      el.className = 'tree-node' + (leaf ? ' tree-leaf' : '');
+      /* starts open: the whole tree is expanded by default */
+      el.className = 'tree-node' + (leaf ? ' tree-leaf' : ' open');
       el.innerHTML = '<div class="tree-row" data-go="#/weapon/' + w.id + '">' +
         '<span class="tree-caret">' + (leaf ? '' : icon('right')) + '</span>' +
         slotImg(weaponIcon(w), '', 'sword').replace('class="slot-ic"', 'class="slot-ic t-slot"') +
@@ -75,19 +76,14 @@ Views.weaponTree = function (view, cls) {
       if (!leaf) {
         var kk = document.createElement('div');
         kk.className = 'tree-kids';
-        kk.style.maxHeight = '0px';
         for (var c = 0; c < children.length; c++) kk.appendChild(node(children[c]));
         el.appendChild(kk);
-        (function (theNode) {
-          theNode.firstChild.onclick = function () { MH.go('#/weapon/' + w.id); };
-          theNode.firstChild.firstChild.onclick = function (e) {
-            e.stopPropagation();
-            var open = theNode.classList.toggle('open');
-            kk.style.maxHeight = open ? kk.scrollHeight + 'px' : '0px';
-          };
-        })(el);
-      } else {
-        el.firstChild.onclick = function () { MH.go('#/weapon/' + w.id); };
+        /* the caret folds its branch instantly (CSS handles show/hide);
+           tapping the row itself navigates via its data-go */
+        el.firstChild.firstChild.onclick = function (e) {
+          e.stopPropagation();
+          el.classList.toggle('open');
+        };
       }
       return el;
     }
@@ -114,17 +110,6 @@ Views.weaponTree = function (view, cls) {
 
     var tree = document.getElementById('w-tree');
     for (var r = 0; r < roots.length; r++) tree.appendChild(node(roots[r]));
-
-    /* the whole tree opens by default — no fold state to manage */
-    function setAll(open) {
-      var nodes = tree.querySelectorAll('.tree-node');
-      for (var i = 0; i < nodes.length; i++) {
-        nodes[i].classList.toggle('open', open);
-        var kidsEl = nodes[i].querySelector(':scope > .tree-kids') || nodes[i].querySelector('.tree-kids');
-        if (kidsEl) kidsEl.style.maxHeight = open ? 'none' : '0px';
-      }
-    }
-    setAll(true);
 
     /* view mode toggle */
     var treeWrap = document.getElementById('w-tree-wrap');
@@ -164,7 +149,6 @@ Views.weaponTree = function (view, cls) {
         out += Views._weaponRow(w);
       }
       listEl.innerHTML = out || '<li class="row"><div class="r-main"><div class="r-name">No weapons match.</div></div></li>';
-      bindRows(listEl);
       MH.bindFavButtons(listEl);
     }
     renderFlat('');
@@ -280,7 +264,6 @@ Views.weapon = function (view, id) {
   }
 
   view.innerHTML = h;
-  bindRows(view);
   MH.bindFavButtons(view);
   });
 };
@@ -323,7 +306,6 @@ Views.armor = function (view, params) {
           '<div class="r-side">Def ' + a.def + '<br>' + slotsDots(a.slots) + '</div>' + MH.favBtn('a', a.id) + '</li>';
       }
       listEl.innerHTML = '<ul class="row-list">' + (out || '<div class="card"><div class="hint">No matches.</div></div>') + '</ul>';
-      bindRows(listEl);
       MH.bindFavButtons(listEl);
     }
 

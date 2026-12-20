@@ -2,7 +2,7 @@ The MIT License (MIT)
 
 Copyright (c) 2014 DavianCorp
 Copyright (c) 2014-2015 kamegami13
-Copyright (c) 2026 MH4U Database contributors (continued edition)
+Copyright (c) 2026 MH4U Database 2.0 Remade contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

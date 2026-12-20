@@ -1,17 +1,17 @@
 <p align="center"><img src="docs/icon.png" width="120" alt="MH4U Database"></p>
 
-# MH4U Database
+# MH4U Database 2.0 Remade
 
-A fully offline companion app for **Monster Hunter 4 Ultimate** — a community continuation
+A fully offline companion app for **Monster Hunter 4 Ultimate** — a community remake
 of the original Android app by [kamegami13](https://github.com/kamegami13/MonsterHunter4UDatabase),
-rebuilt for modern Android with the look of the game's own 3DS menus.
+with the original app logo (recolored) and the look of the game's own 3DS menus.
 
 ## Download
 
 Latest APK on the [Releases](https://github.com/Kesurage/MonsterHunter4UDatabase/releases) page.
 No permissions, no ads, no network — the database ships inside the app.
 
-- Android 5.0+, phones and tablets, ~20 MB install
+- Android 5.0+ (phones and tablets), one universal APK, ~20 MB install
 
 ## What's inside
 
@@ -23,15 +23,13 @@ No permissions, no ads, no network — the database ships inside the app.
 - **Quests, items, combining** — every quest, trade sources for every material, all recipes
 - **Extras** — skills, kitchen combos, palico horns, Wyporium, Veggie Elder trades, favorites
 
-## Screenshots
+## Credits & license
 
-| Home | Compendium | Monster | Glaive guide |
-| --- | --- | --- | --- |
-| ![Home](docs/screenshots/home.png) | ![Compendium](docs/screenshots/compendium.png) | ![Monster](docs/screenshots/monster.png) | ![Glaive](docs/screenshots/glaive_guide.png) |
-
-| Set Register | Weapon tree | Weakness | Quests |
-| --- | --- | --- | --- |
-| ![ASB](docs/screenshots/set_register.png) | ![Tree](docs/screenshots/weapon_tree.png) | ![Weakness](docs/screenshots/weakness.png) | ![Quests](docs/screenshots/quests.png) |
+- Original app by **kamegami13 (DavianCorp)** — MIT license, see [LICENSE.txt](LICENSE.txt)
+- Game data compiled by the community, originally sourced from
+  [Kiranico](https://kiranico.com)
+- Monster Hunter is a trademark of Capcom. This is a fan-made, non-commercial
+  reference tool.
 
 ## Building
 
@@ -39,6 +37,5 @@ No permissions, no ads, no network — the database ships inside the app.
 ./gradlew assembleRelease
 ```
 
-Data compiled by the community, originally sourced from [Kiranico](https://kiranico.com).
-Monster Hunter is a trademark of Capcom. Fan-made, non-commercial, MIT license (see
-[LICENSE.txt](LICENSE.txt)).
+Signing: copy `keystore.properties.example` to `keystore.properties` and point it at
+your keystore, or build a debug APK with `assembleDebug`.

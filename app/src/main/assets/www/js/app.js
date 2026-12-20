@@ -20,13 +20,6 @@ MH.save = function () {
 
 /* ============================================================ settings: theme, motion */
 
-/* v3 migration: one-time re-enable so existing users meet the new clean motion */
-if (!MH.state.settings.v3) {
-  MH.state.settings.v3 = 1;
-  MH.state.settings.animations = true;
-  store.set('settings', MH.state.settings);
-}
-
 MH.applySettings = function () {
   var s = MH.state.settings;
   if (s.theme && s.theme !== 'classic') document.body.setAttribute('data-theme', s.theme);
@@ -98,13 +91,15 @@ MH.weaponLink = function (id) {
   return '<span class="inline-link" data-goto="#/weapon/' + id + '">' + esc(w ? w.name : 'Weapon ' + id) + '</span>';
 };
 
-/* probability bar helper */
+/* probability bar helper — scaleX fill (compositor-only animation) */
 MH.pbar = function (p) {
-  return '<span class="pbar"><span class="pb-track"><span class="pb-fill" style="display:block;width:' +
-    Math.max(0, Math.min(p, 100)) + '%"></span></span>' + p + '%</span>';
+  var v = Math.max(0, Math.min(p, 100));
+  return '<span class="pbar"><span class="pb-track"><span class="pb-fill" data-w="' + v +
+    '" style="display:block;-webkit-transform:scaleX(' + (v / 100) + ');transform:scaleX(' + (v / 100) + ')"></span></span>' + p + '%</span>';
 };
 
-/* delegation for inline links and any rows that missed bindRows (home menu etc.) */
+/* one delegated click handler drives every data-go / data-goto element,
+   including anything rendered later (lists, search results, home menu) */
 document.addEventListener('click', function (e) {
   var t = e.target;
   while (t && t !== document && !(t.getAttribute && (t.getAttribute('data-goto') || t.getAttribute('data-go')))) t = t.parentNode;
@@ -151,7 +146,7 @@ function openSearch() {
   document.body.classList.add('scroll-lock');
   input.value = '';
   res.innerHTML = '<div class="hint" style="padding:20px;text-align:center">Type to search monsters, weapons, armor, items, quests, skills and locations.</div>';
-  setTimeout(function () { input.focus(); }, 60);
+  setTimeout(function () { input.focus(); }, 30);
   var handler = function () {
     var q = input.value.trim().toLowerCase();
     if (q.length < 2) {
@@ -183,10 +178,9 @@ function openSearch() {
         h += '</ul></div>';
       }
       res.innerHTML = any ? h : '<div class="hint" style="padding:20px;text-align:center">No results for “' + esc(input.value) + '”.</div>';
-      bindRows(res);
     });
   };
-  input.oninput = debounce(handler, 160);
+  input.oninput = debounce(handler, 110);
 }
 function closeSearch() {
   document.getElementById('search-ov').classList.add('hidden');
@@ -203,7 +197,7 @@ var ROUTES = [
   [/^#\/weapons$/, function (v) { Views.weapons(v); }, 'WEAPON FORGE', true],
   [/^#\/weapons\/(.+)$/, function (v, m) { Views.weaponTree(v, decodeURIComponent(m[1])); }, 'FORGE TREE', true],
   [/^#\/weapon\/(\d+)$/, function (v, m) { Views.weapon(v, m[1]); }, 'WEAPON', true],
-  [/^#\/glaive$/, function (v) { location.replace('#/weapons/' + encodeURIComponent('Insect Glaive')); }, 'INSECT GLAIVE', true],
+  [/^#\/glaive$/, function (v) { Views.weaponTree(v, 'Insect Glaive'); }, 'INSECT GLAIVE', true],
   [/^#\/armor$/, function (v) { Views.armor(v); }, 'ARMORY', true],
   [/^#\/armor-piece\/(\d+)$/, function (v, m) { Views.armorPiece(v, m[1]); }, 'ARMOR PIECE', true],
   [/^#\/asb$/, function (v) { Views.asb(v); }, 'SET REGISTER', true],
@@ -260,7 +254,6 @@ MH.route = function (isBack) {
         view.classList.add('heavy');
       }
       /* grow the weakness/probability bars after the panel lands */
-      markBars(view);
       animateBars(view);
       return true;
     }
@@ -273,18 +266,33 @@ MH.route = function (isBack) {
    Views replace the URL instead of pushing history entries, so the
    hardware back button never walks a chain of hash changes — it pops
    our own stack and exits the app when the stack runs out.
+
+   The six bottom-bar destinations are ROOT views. Switching between
+   them never stacks (nothing to "go back to" inside the same level),
+   going Home resets the stack, and everything else pushes normally —
+   so back always climbs toward Home and exits from there, instead of
+   replaying every tab hop the user ever made.
    ============================================================ */
 
 MH.navStack = [];
+var ROOT_VIEWS = { '#/': 1, '#/monsters': 1, '#/weapons': 1, '#/armor': 1, '#/quests': 1, '#/more': 1 };
 
 MH.go = function (hash) {
   if (hash.charAt(0) !== '#') hash = '#' + hash;
   if (hash === location.hash) return;
-  MH.navStack.push(location.hash || '#/');
+  var from = location.hash || '#/';
+  if (hash === '#/') {
+    /* Home re-anchors the app: nothing left to unwind */
+    MH.navStack.length = 0;
+  } else if (ROOT_VIEWS[hash] && ROOT_VIEWS[from]) {
+    /* tab-to-tab hop: keep the stack exactly as deep as it was */
+  } else if (from !== '#/' || !ROOT_VIEWS[hash]) {
+    MH.navStack.push(from);
+  }
   history.replaceState(null, '', hash);
   if (!MH.route(false)) {
     /* unknown route: swap back to home without stacking the dead end */
-    MH.navStack.pop();
+    MH.navStack.length = 0;
     history.replaceState(null, '', '#/');
     MH.route(false);
   }
@@ -305,6 +313,8 @@ MH.androidBack = function () {
   var mov = document.getElementById('modal-ov');
   if (mov && !mov.classList.contains('hidden')) { MH.closeModal(); return 'handled'; }
   if (MH.back()) return 'handled';
+  /* stack empty: one back lands on Home, the next one exits */
+  if ((location.hash || '#/') !== '#/') { MH.go('#/'); return 'handled'; }
   return 'exit';
 };
 
@@ -350,7 +360,7 @@ if (!MH.route(false)) {
     splash.classList.add('done');
     setTimeout(function () {
       if (splash.parentNode) splash.parentNode.removeChild(splash);
-    }, 500);
+    }, 400);
   };
-  setTimeout(dismiss, 1100);
+  setTimeout(dismiss, 700);
 })();

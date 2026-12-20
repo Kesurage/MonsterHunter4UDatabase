@@ -250,7 +250,10 @@ MH.glaiveExtras = function (view) {
       document.getElementById('ks-v-spd').textContent = t.spd;
       document.getElementById('ks-v-sta').textContent = t.sta;
       var setBar = function (cls, v) {
-        view.querySelector(cls).style.width = Math.max(0, (v - 60) / (KS_CAP - 60) * 100) + '%';
+        var p = Math.max(0, (v - 60) / (KS_CAP - 60));
+        var n = view.querySelector(cls);
+        n.style.webkitTransform = 'scaleX(' + p + ')';
+        n.style.transform = 'scaleX(' + p + ')';
       };
       setBar('.ks-pow', t.pow);
       setBar('.ks-spd', t.spd);
@@ -312,21 +315,8 @@ MH.glaiveExtras = function (view) {
     };
     renderGuide();
 
-    /* swipe the guide pages, phone-style */
-    var gx = null, gy = null;
-    guideBody.parentNode.addEventListener('touchstart', function (e) {
-      gx = e.touches[0].clientX; gy = e.touches[0].clientY;
-    }, { passive: true });
-    guideBody.parentNode.addEventListener('touchend', function (e) {
-      if (gx === null) return;
-      var dx = e.changedTouches[0].clientX - gx;
-      var dy = e.changedTouches[0].clientY - gy;
-      gx = null;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-        guidePage = (guidePage + GUIDE.length + (dx < 0 ? 1 : -1)) % GUIDE.length;
-        renderGuide();
-      }
-    }, { passive: true });
+    /* page turning is by PREV/NEXT only — a swipe handler here used to
+       flip pages whenever the user scrolled the guide, which read as a glitch */
 
     /* ---- recommended plans: LOAD pours the whole sequence in ---- */
     var PLANS = [

@@ -64,7 +64,6 @@ Views.items = function (view) {
       }
       listEl.innerHTML = '<ul class="row-list">' + (out || '<div class="card"><div class="hint">No matches.</div></div>') + '</ul>' +
         (count > 400 ? '<div class="card hint">Showing first 400 — keep typing to narrow down.</div>' : '');
-      bindRows(listEl);
       MH.bindFavButtons(listEl);
     }
 
@@ -77,7 +76,7 @@ Views.items = function (view) {
       t.classList.add('active');
       render();
     };
-    document.getElementById('it-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); });
+    document.getElementById('it-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); }, 110);
     render();
   });
 };
@@ -198,7 +197,7 @@ Views.item = function (view, id) {
       }
       var box = document.getElementById('i-src');
       box.innerHTML = (html + out) || '<div class="card"><div class="hint">No known sources — this item may be a supply or account item.</div></div>';
-      bindRows(box);
+      
     });
   });
   });
@@ -234,7 +233,7 @@ Views.combining = function (view) {
       if (!n) out = '<div class="card"><div class="hint">No combos match.</div></div>';
       listEl.innerHTML = out;
     }
-    document.getElementById('cb-search').oninput = debounce(function () { render(this.value.trim().toLowerCase()); });
+    document.getElementById('cb-search').oninput = debounce(function () { render(this.value.trim().toLowerCase()); }, 110);
     render('');
   });
 };
@@ -291,8 +290,7 @@ Views.quests = function (view) {
             '<span class="badge hr">' + aq.ppl + 'P</span><span class="r-arrow">\u25B6</span></div></div>';
         }
         listEl.innerHTML = out;
-        bindRows(listEl);
-        return;
+          return;
       }
 
       for (var i = 0; i < quests.length; i++) {
@@ -341,7 +339,6 @@ Views.quests = function (view) {
       }
       if (!out) out = '<div class="card"><div class="hint">No quests match.</div></div>';
       listEl.innerHTML = out;
-      bindRows(listEl);
     }
 
     document.getElementById('q-hubs').onclick = function (e) {
@@ -353,7 +350,7 @@ Views.quests = function (view) {
       t.classList.add('active');
       render();
     };
-    document.getElementById('q-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); });
+    document.getElementById('q-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); }, 110);
     render();
   });
 };
@@ -477,6 +474,5 @@ Views.quest = function (view, id) {
   }
 
   view.innerHTML = h;
-  bindRows(view);
   });
 };

@@ -81,7 +81,6 @@ Views.monsters = function (view, params) {
       }
       if (!h2) h2 = '<div class="card" style="text-align:center"><div class="hint">No monsters match.</div></div>';
       body.innerHTML = h2;
-      bindRows(body);
     }
 
     chips.onclick = function (e) {
@@ -93,7 +92,7 @@ Views.monsters = function (view, params) {
       t.classList.add('active');
       render();
     };
-    input.oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); });
+    input.oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); }, 110);
     render();
   });
 };
@@ -319,7 +318,6 @@ Views.monster = function (view, id) {
     }
   }
 
-  bindRows(view);
   MH.bindFavButtons(view);
   });
 };

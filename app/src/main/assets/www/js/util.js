@@ -4,7 +4,6 @@
 var MH = window.MH = window.MH || {};
 
 /* ---------------------------------------------------------------- DOM */
-
 function el(tag, cls, html) {
   var n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -169,7 +168,7 @@ function rankBadge(rank) {
 function pctBar(v, color, label) {
   var v2 = Math.max(0, Math.min(v, 100));
   return '<div class="wk-row"><div class="wk-l">' + label + '</div>' +
-    '<div class="wk-bar"><div class="wk-fill" style="width:' + v2 + '%;background:' + color + '"></div></div>' +
+    '<div class="wk-bar"><div class="wk-fill" data-w="' + v2 + '" style="-webkit-transform:scaleX(' + (v2 / 100) + ');transform:scaleX(' + (v2 / 100) + ');background:' + color + '"></div></div>' +
     '<div class="wk-v">' + v + '</div></div>';
 }
 
@@ -181,26 +180,22 @@ function starRow(v, max) {
   return h + '</span>';
 }
 
-/* animate every fill bar in a freshly rendered view: start at 0, then grow */
+/* grow the fill bars in a freshly rendered view — scaleX only, so the
+   whole animation runs on the compositor and never touches layout */
 function animateBars(root) {
-  var bars = (root || document).querySelectorAll('.wk-fill, .pb-fill');
+  if (document.body.classList.contains('no-anim')) return;
+  var bars = (root || document).querySelectorAll('.wk-fill[data-w], .pb-fill[data-w]');
+  if (!bars.length) return;
   for (var i = 0; i < bars.length; i++) {
-    var b = bars[i];
-    var target = b.getAttribute('data-w');
-    if (target === null) continue;
-    b.style.width = '0%';
-    /* closure per bar */
-    (function (node, w) {
-      setTimeout(function () { node.style.width = w + '%'; }, 30);
-    })(b, parseFloat(target));
+    bars[i].style.webkitTransform = 'scaleX(0)';
+    bars[i].style.transform = 'scaleX(0)';
   }
-}
-/* marks fill targets so animateBars can grow them (call before animateBars) */
-function markBars(root) {
-  var bars = (root || document).querySelectorAll('.wk-fill, .pb-fill');
-  for (var i = 0; i < bars.length; i++) {
-    var w = parseFloat(bars[i].style.width);
-    if (!isNaN(w)) bars[i].setAttribute('data-w', w);
+  /* one forced style commit for the whole page, then set every target */
+  void document.getElementById('view').offsetWidth;
+  for (var j = 0; j < bars.length; j++) {
+    var t = parseFloat(bars[j].getAttribute('data-w')) / 100;
+    bars[j].style.webkitTransform = 'scaleX(' + t + ')';
+    bars[j].style.transform = 'scaleX(' + t + ')';
   }
 }
 
@@ -211,7 +206,7 @@ function debounce(fn, ms) {
   return function () {
     var self = this, args = arguments;
     clearTimeout(t);
-    t = setTimeout(function () { fn.apply(self, args); }, ms || 140);
+    t = setTimeout(function () { fn.apply(self, args); }, ms || 110);
   };
 }
 
@@ -228,7 +223,7 @@ function toast(msg) {
   t.innerHTML = msg;
   t.classList.remove('hidden');
   clearTimeout(toast._t);
-  toast._t = setTimeout(function () { t.classList.add('hidden'); }, 2200);
+  toast._t = setTimeout(function () { t.classList.add('hidden'); }, 1600);
 }
 
 function loading() {

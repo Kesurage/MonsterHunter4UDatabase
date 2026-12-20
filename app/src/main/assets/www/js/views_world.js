@@ -25,9 +25,8 @@ Views.skills = function (view) {
       }
       out += '</ul>';
       listEl.innerHTML = out;
-      bindRows(listEl);
     }
-    document.getElementById('sk-search').oninput = debounce(function () { render(this.value.trim().toLowerCase()); });
+    document.getElementById('sk-search').oninput = debounce(function () { render(this.value.trim().toLowerCase()); }, 110);
     render('');
   });
 };
@@ -79,7 +78,6 @@ Views.skill = function (view, id) {
     if (dCount) out += '<div class="card"><div class="card-title">' + icon('craft') + 'Decorations</div><ul class="row-list">' + dOut + '</ul></div>';
     if (!out) out = '<div class="card"><div class="hint">No gear sources — likely a food or support skill.</div></div>';
     box.innerHTML = out;
-    bindRows(box);
   });
 };
 
@@ -95,10 +93,6 @@ Views.locations = function (view) {
     }
     h += '</div>';
     view.innerHTML = h;
-    var cards = view.querySelectorAll('.m-card');
-    for (var c = 0; c < cards.length; c++) {
-      cards[c].onclick = function () { MH.go('#/location/' + this.getAttribute('data-go').split('/')[2]); };
-    }
   });
 };
 
@@ -141,7 +135,6 @@ Views.location = function (view, id) {
   }
 
   view.innerHTML = h;
-  bindRows(view);
   });
 };
 
