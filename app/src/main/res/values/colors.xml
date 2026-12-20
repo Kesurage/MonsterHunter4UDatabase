@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_dark">#14100D</color>
+    <color name="panel_dark">#1C1512</color>
+    <color name="gold">#D9A24F</color>
+    <color name="crimson">#D24B3A</color>
+</resources>
