@@ -1,0 +1,735 @@
+/* MH4U Database 2.0 — Armor Set Register v2: a real set search (pick the
+   skills, the solver finds the sets) plus the manual mixing table. The
+   search decorates results itself, jewels are assigned per piece, and
+   relic-only (unobtainable) jewels are filtered out of the search by
+   default — only craftable decorations are used. */
+'use strict';
+
+/* ============================================================ shared */
+
+var ASB_SLOTS = [['head', 'Head'], ['body', 'Body'], ['arms', 'Arms'], ['waist', 'Waist'], ['legs', 'Legs']];
+var ASB_SLOT_NAME = { head: 'Head', body: 'Body', arms: 'Arms', waist: 'Waist', legs: 'Legs' };
+
+function asbTabs(active) {
+  return '<div class="chip-row" style="margin-bottom:11px">' +
+    '<span class="chip' + (active === 'search' ? ' active' : '') + '" data-goto="#/asb" style="-webkit-flex:1;flex:1;text-align:center;padding:10px;font-size:13px">SET SEARCH</span>' +
+    '<span class="chip' + (active === 'manual' ? ' active' : '') + '" data-goto="#/asb/manual" style="-webkit-flex:1;flex:1;text-align:center;padding:10px;font-size:13px">MANUAL REGISTER</span>' +
+    '</div>';
+}
+
+/* a jewel is craftable (legal) if the combining book has a recipe for it */
+function asbCraftableDecoIds() {
+  var comps = DB._vals.components || [];
+  var set = {};
+  for (var i = 0; i < comps.length; i++) set[comps[i].c] = 1;
+  return set;
+}
+
+/* ============================================================ SET SEARCH */
+
+Views.asb = function (view, params) {
+  if (params && params[0] === 'manual') { Views.asbManual(view); return; }
+  view.innerHTML = loading();
+  all([DB.armor(), DB.load('decorations'), DB.skills(), DB.load('components'), DB.load('quests')]).then(function () {
+    var st = MH.state.asbSearch || (MH.state.asbSearch = {
+      s1: '', s2: '', ht: 'Both', gate: 'any', wslots: 0, legal: true,
+      talSkill: '', talPts: 0, talSlots: 0
+    });
+    var trees = DB._vals.skills;
+
+    var h = asbTabs('search');
+
+    h += '<div class="card"><div class="card-title">' + icon('anvil') + 'Armor Set Search</div>' +
+      '<p style="font-size:12.5px;line-height:1.65;color:#d9cbb2">Pick the skills you want and the solver combs every armor piece in the game — like the online Armor Set Search, but offline: it chooses the five pieces, adds a talisman if you set one, and slots legal jewels where they fit. Results show exactly which jewel goes on which piece.</p></div>';
+
+    h += '<div class="card"><div class="card-title">' + icon('spark') + 'Target Skills</div>';
+    function skillSelect(id, label, cur) {
+      var opt = '<option value="">— none —</option>';
+      for (var i = 0; i < trees.length; i++) {
+        opt += '<option value="' + esc(trees[i].name) + '"' + (trees[i].name === cur ? ' selected' : '') + '>' + esc(trees[i].name) + '</option>';
+      }
+      return '<div class="kv"><div class="k">' + label + '</div><div class="v"><select id="' + id + '" style="width:100%;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px">' + opt + '</select></div></div>';
+    }
+    h += skillSelect('as-s1', 'Skill 1', st.s1);
+    h += skillSelect('as-s2', 'Skill 2 (optional)', st.s2);
+
+    h += '<div class="kv" style="margin-bottom:6px"><div class="k">Hunter type</div></div><div class="chip-row" id="as-ht">' +
+      '<span class="chip small' + (st.ht === 'Both' ? ' active' : '') + '" data-ht="Both">BOTH</span>' +
+      '<span class="chip small' + (st.ht === 'Blade' ? ' active' : '') + '" data-ht="Blade">BLADEMASTER</span>' +
+      '<span class="chip small' + (st.ht === 'Gunner' ? ' active' : '') + '" data-ht="Gunner">GUNNER</span></div>';
+    h += '<div class="kv" style="margin-bottom:6px"><div class="k">Progress</div></div><div class="chip-row" id="as-gate">' +
+      '<span class="chip small' + (st.gate === 'any' ? ' active' : '') + '" data-gate="any">EVERYTHING</span>' +
+      '<span class="chip small' + (st.gate === 'hr' ? ' active' : '') + '" data-gate="hr">UP TO HIGH RANK</span>' +
+      '<span class="chip small' + (st.gate === 'g' ? ' active' : '') + '" data-gate="g">G-RANK</span></div>';
+    h += '<div class="kv" style="margin-bottom:6px"><div class="k">Weapon slots</div></div><div class="chip-row" id="as-ws">' +
+      '<span class="chip small' + (st.wslots === 0 ? ' active' : '') + '" data-ws="0">0</span>' +
+      '<span class="chip small' + (st.wslots === 1 ? ' active' : '') + '" data-ws="1">1</span>' +
+      '<span class="chip small' + (st.wslots === 2 ? ' active' : '') + '" data-ws="2">2</span>' +
+      '<span class="chip small' + (st.wslots === 3 ? ' active' : '') + '" data-ws="3">3</span></div>';
+    h += '<div class="kv" style="margin-bottom:6px"><div class="k">Talisman</div></div><div style="display:-webkit-flex;display:flex;gap:6px">' +
+      '<select id="as-tsk" style="-webkit-flex:2;flex:2;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px"><option value="">— none —</option>' +
+      (function () { var o = ''; for (var i = 0; i < trees.length; i++) o += '<option value="' + esc(trees[i].name) + '"' + (trees[i].name === st.talSkill ? ' selected' : '') + '>' + esc(trees[i].name) + '</option>'; return o; })() + '</select>' +
+      '<input id="as-tp" type="number" min="0" max="14" value="' + st.talPts + '" style="-webkit-flex:1;flex:1;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px" title="points">' +
+      '<input id="as-tsl" type="number" min="0" max="3" value="' + st.talSlots + '" style="-webkit-flex:1;flex:1;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px" title="slots"></div>';
+    h += '<div class="kv" style="margin-top:8px"><div class="k">Jewel filter</div><div class="v">' +
+      '<span class="chip small' + (st.legal ? ' active' : '') + '" id="as-legal">' + (st.legal ? 'LEGAL ONLY (craftable)' : 'ALL JEWELS (incl. relic-only)') + '</span></div></div>';
+    h += '<div class="hint" style="margin-top:6px">Legal = craftable jewels only. Relic-only jewels (Honed, Cutting, Calm, Avid\u2026 87 in all) exist on Guild Quest relic gear and can never be crafted or removed — they stay excluded unless you flip the filter.</div></div>';
+
+    h += '<div class="card"><button class="btn gold" id="as-run" style="width:100%">' + icon('search') + ' SEARCH SETS</button></div>';
+    h += '<div id="as-out"><div class="card"><div class="hint">Pick skill 1 (and optionally skill 2), then SEARCH. Saved pieces stay in the Manual Register tab.</div></div></div>';
+    view.innerHTML = h;
+
+    function chipRow(id, key, num) {
+      var row = document.getElementById(id);
+      row.onclick = function (e) {
+        var t = e.target;
+        if (!t.getAttribute || t.getAttribute('data-v') === null && !t.getAttribute('data-ht') && !t.getAttribute('data-gate') && !t.getAttribute('data-ws')) return;
+        var v = t.getAttribute('data-ht') || t.getAttribute('data-gate') || t.getAttribute('data-ws');
+        if (v === null) return;
+        st[key] = num ? parseInt(v, 10) : v;
+        MH.save();
+        var cs = row.querySelectorAll('.chip');
+        for (var i = 0; i < cs.length; i++) cs[i].classList.remove('active');
+        t.classList.add('active');
+      };
+    }
+    chipRow('as-ht', 'ht');
+    chipRow('as-gate', 'gate');
+    chipRow('as-ws', 'wslots', true);
+    document.getElementById('as-legal').onclick = function () {
+      st.legal = !st.legal;
+      MH.save();
+      this.classList.toggle('active', st.legal);
+      this.textContent = st.legal ? 'LEGAL ONLY (craftable)' : 'ALL JEWELS (incl. relic-only)';
+    };
+    document.getElementById('as-s1').onchange = function () { st.s1 = this.value; MH.save(); };
+    document.getElementById('as-s2').onchange = function () { st.s2 = this.value; MH.save(); };
+    document.getElementById('as-tsk').onchange = function () { st.talSkill = this.value; MH.save(); };
+    document.getElementById('as-tp').onchange = function () { st.talPts = parseInt(this.value, 10) || 0; MH.save(); };
+    document.getElementById('as-tsl').onchange = function () { st.talSlots = parseInt(this.value, 10) || 0; MH.save(); };
+
+    document.getElementById('as-run').onclick = function () {
+      if (!st.s1) { toast('Pick skill 1 first'); return; }
+      var t0 = Date.now();
+      var res = asbSearchSolve(st);
+      var ms = Date.now() - t0;
+      var out = document.getElementById('as-out');
+      if (!res.length) {
+        out.innerHTML = '<div class="card"><div class="hint">No set reaches those skills with these options in ' + ms + ' ms. Loosen the progress gate or the talisman, or try a different skill pair.</div></div>';
+        return;
+      }
+      var h2 = '<div class="section-h">' + icon('trophy') + res.length + ' Sets Found (' + ms + ' ms)<span class="section-h-line"></span></div>';
+      for (var i = 0; i < res.length; i++) h2 += asbResultHTML(res[i], i, st);
+      out.innerHTML = h2;
+      /* per-result: save to register */
+      var saves = out.querySelectorAll('[data-saveres]');
+      for (var s = 0; s < saves.length; s++) {
+        saves[s].onclick = function () {
+          var idx = parseInt(this.getAttribute('data-saveres'), 10);
+          asbSaveResult(res[idx]);
+          toast('Set saved to the register');
+        };
+      }
+    };
+  });
+};
+
+/* ---------------------------------------------------------- the solver */
+
+/* jewel pools per skill: [deco, pts, slots] sorted best value first */
+function asbJewelPools(skills, legalOnly) {
+  var legal = asbCraftableDecoIds();
+  var decos = DB._vals.decorations;
+  var pools = {};
+  for (var s = 0; s < skills.length; s++) pools[skills[s]] = [];
+  for (var i = 0; i < decos.length; i++) {
+    if (legalOnly && !legal[decos[i].id]) continue;
+    for (var k = 0; k < decos[i].skills.length; k++) {
+      var sk = decos[i].skills[k];
+      if (pools[sk.tree] && sk.pts > 0) {
+        pools[sk.tree].push({ d: decos[i], pts: sk.pts, slots: decos[i].slots });
+      }
+    }
+  }
+  for (var p in pools) {
+    pools[p].sort(function (a, b) { return b.pts / b.slots - a.pts / a.slots || b.pts - a.pts; });
+  }
+  return pools;
+}
+
+/* greedy jewel fill: returns per-location jewel assignment or null if the
+   deficit can't be covered */
+function asbFillJewels(deficits, bins, pools) {
+  /* bins: [{label, cap}] — armor pieces, talisman, weapon */
+  var free = bins.map(function (b) { return b.cap; });
+  var assign = bins.map(function () { return {}; });
+  for (var guard = 0; guard < 60; guard++) {
+    var worst = -1, worstVal = 0;
+    for (var d in deficits) {
+      if (deficits[d] > worstVal) { worstVal = deficits[d]; worst = d; }
+    }
+    if (worst === -1) break;
+    var pool = pools[worst];
+    var placed = false;
+    if (pool) {
+      for (var j = 0; j < pool.length; j++) {
+        var jewel = pool[j];
+        for (var b = 0; b < bins.length; b++) {
+          if (free[b] >= jewel.slots) {
+            free[b] -= jewel.slots;
+            var key = jewel.d.id;
+            assign[b][key] = (assign[b][key] || 0) + 1;
+            deficits[worst] -= jewel.pts;
+            placed = true;
+            break;
+          }
+        }
+        if (placed) break;
+      }
+    }
+    if (!placed) return null;   /* this skill can't be covered */
+  }
+  for (var d2 in deficits) if (deficits[d2] > 0) return null;
+  return { assign: assign };
+}
+
+function asbSearchSolve(st) {
+  var skills = [];
+  if (st.s1) skills.push(st.s1);
+  if (st.s2) skills.push(st.s2);
+  var pools = asbJewelPools(skills, st.legal !== false);
+  var armor = DB._vals.armor;
+  var gateMax = st.gate === 'hr' ? 6 : st.gate === 'g' ? 10 : 10;
+  var gateMin = st.gate === 'g' ? 7 : 1;
+
+  /* candidate pieces per slot: filtered by type and progress gate, then the
+     best few by each target skill + the best slot carriers */
+  var cands = { Head: [], Body: [], Arms: [], Waist: [], Legs: [] };
+  for (var i = 0; i < armor.length; i++) {
+    var a = armor[i];
+    if (a.ht !== 'Both' && a.ht !== null && st.ht !== 'Both' && a.ht !== st.ht) continue;
+    if (a.rar < gateMin || a.rar > gateMax) continue;
+    if (a.gender && a.gender !== 'Both') continue;   /* keep unisex only */
+    cands[a.slot].push(a);
+  }
+
+  function bySkill(list, skill) {
+    var out = list.filter(function (p) {
+      for (var s = 0; s < p.skills.length; s++) if (p.skills[s].tree === skill) return true;
+      return false;
+    });
+    out.sort(function (x, y) {
+      return skillPts(y, skill) - skillPts(x, skill) || y.def - x.def || (y.slots || 0) - (x.slots || 0);
+    });
+    return out.slice(0, 14);
+  }
+  function bySlots(list) {
+    var out = list.slice(0).sort(function (x, y) { return (y.slots || 0) - (x.slots || 0) || y.def - x.def; });
+    return out.slice(0, 4);
+  }
+  function skillPts(p, skill) {
+    for (var s = 0; s < p.skills.length; s++) if (p.skills[s].tree === skill) return p.skills[s].pts;
+    return 0;
+  }
+
+  var slots = ['Head', 'Body', 'Arms', 'Waist', 'Legs'];
+  var lists = [];
+  for (var sl = 0; sl < slots.length; sl++) {
+    var pool = [];
+    var seen = {};
+    var parts = [bySkill(cands[slots[sl]], st.s1)];
+    if (st.s2) parts.push(bySkill(cands[slots[sl]], st.s2));
+    parts.push(bySlots(cands[slots[sl]]));
+    parts.push(bySkill(cands[slots[sl]].slice(0).sort(function (x, y) { return y.def - x.def; }), st.s1).slice(0, 4));
+    for (var pp = 0; pp < parts.length; pp++) {
+      for (var q = 0; q < parts[pp].length; q++) {
+        if (!seen[parts[pp][q].id]) { seen[parts[pp][q].id] = 1; pool.push(parts[pp][q]); }
+      }
+    }
+    if (!pool.length) return [];
+    lists.push(pool);
+  }
+
+  /* beam search over the five slots, ranked by capped target progress */
+  var beam = [{ pieces: [], pts: {}, def: 0 }];
+  for (var lv = 0; lv < 5; lv++) {
+    var next = [];
+    for (var b = 0; b < beam.length; b++) {
+      for (var c = 0; c < lists[lv].length; c++) {
+        var piece = lists[lv][c];
+        var pts = {};
+        var ok = true;
+        for (var sk = 0; sk < skills.length; sk++) {
+          var base = beam[b].pts[skills[sk]] || 0;
+          pts[skills[sk]] = base + skillPts(piece, skills[sk]);
+        }
+        next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, def: beam[b].def + piece.def });
+      }
+    }
+    next.sort(function (x, y) {
+      var sx = 0, sy = 0;
+      for (var s2 = 0; s2 < skills.length; s2++) {
+        sx += Math.min(x.pts[skills[s2]], 15); sy += Math.min(y.pts[skills[s2]], 15);
+      }
+      return sy - sx || y.def - x.def;
+    });
+    beam = next.slice(0, 240);
+  }
+
+  /* decorate the best states: armor + talisman + weapon slots, then check */
+  var results = [];
+  var seenKey = {};
+  for (var r = 0; r < beam.length && results.length < 40; r++) {
+    var set = beam[r];
+    var deficits = {};
+    var talBonus = (st.talSkill && st.talPts) ? st.talPts : 0;
+    for (var s3 = 0; s3 < skills.length; s3++) {
+      var need = 10 - (set.pts[skills[s3]] || 0);
+      if (st.talSkill === skills[s3]) need -= talBonus;
+      deficits[skills[s3]] = need;
+    }
+    var anyNeed = false;
+    for (var s4 in deficits) if (deficits[s4] > 0) anyNeed = true;
+    var bins = [];
+    for (var s5 = 0; s5 < set.pieces.length; s5++) bins.push({ label: ASB_SLOT_NAME[set.pieces[s5].slot], cap: set.pieces[s5].slots || 0 });
+    if (st.talSlots) bins.push({ label: 'Talisman', cap: st.talSlots });
+    if (st.wslots) bins.push({ label: 'Weapon', cap: st.wslots });
+    var fill = null;
+    if (anyNeed) fill = asbFillJewels(deficits, bins, pools);
+    else fill = { assign: bins.map(function () { return {}; }) };
+    if (!fill) continue;
+
+    var key = set.pieces.map(function (p) { return p.id; }).join('-');
+    if (seenKey[key]) continue;
+    seenKey[key] = 1;
+    results.push({ pieces: set.pieces, def: set.def, fill: fill, skills: skills, pts: set.pts, tal: st });
+  }
+  results.sort(function (x, y) { return y.def - x.def; });
+  return results.slice(0, 12);
+}
+
+function asbResultHTML(res, idx, st) {
+  var h = '<div class="card"><div class="card-title">' + icon('shield') + 'Set ' + (idx + 1) +
+    ' <span class="badge hr">Def ' + res.def + '</span></div>';
+
+  /* pieces with their per-piece jewels (and weapon/talisman lines) */
+  var decoNames = {};
+  for (var b = 0; b < res.fill.assign.length; b++) {
+    var bin = res.fill.assign[b];
+    for (var id in bin) {
+      decoNames[id] = (decoNames[id] || 0) + bin[id];
+    }
+  }
+  var totalJewels = 0;
+  for (var d in decoNames) totalJewels += decoNames[d];
+
+  for (var p = 0; p < res.pieces.length; p++) {
+    var piece = res.pieces[p];
+    var jewelLine = '';
+    var j = res.fill.assign[p];
+    var names = [];
+    for (var jid in j) {
+      var dec = DB.byId('decorations', parseInt(jid, 10));
+      names.push((dec ? dec.name : '?') + ' \u00D7' + j[jid]);
+    }
+    if (names.length) jewelLine = '<div class="r-sub gold">' + names.join(', ') + '</div>';
+    h += '<div class="row" data-go="#/armor-piece/' + piece.id + '">' +
+      slotImg(armorIcon(piece), '', 'shield') +
+      '<div class="r-main"><div class="r-name">' + esc(piece.name) + '</div>' +
+      '<div class="r-sub">' + piece.skills.map(function (s) { return esc(s.tree) + ' +' + s.pts; }).join(' \u00B7 ') + ' \u00B7 ' + slotsDots(piece.slots || 0) + '</div>' +
+      jewelLine + '</div><div class="r-side small">R' + piece.rar + '</div></div>';
+  }
+  /* talisman + weapon jewels */
+  var extra = '';
+  if (res.fill.assign.length === 7) {
+    var tj = res.fill.assign[5], wj = res.fill.assign[6];
+    if (st.talSkill) extra += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' +' + st.talPts + ' \u00B7 ' + st.talSlots + ' slots</div></div>';
+    var wnames = [];
+    for (var wid in wj) { var wd = DB.byId('decorations', parseInt(wid, 10)); wnames.push((wd ? wd.name : '?') + ' \u00D7' + wj[wid]); }
+    if (wnames.length) extra += '<div class="kv"><div class="k">Weapon jewels</div><div class="v">' + wnames.join(', ') + '</div></div>';
+  } else if (res.fill.assign.length === 6) {
+    if (st.talSkill) extra += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' +' + st.talPts + ' \u00B7 ' + st.talSlots + ' slots</div></div>';
+  }
+  h += extra;
+
+  /* target skill activation line */
+  var totals = {};
+  for (var s = 0; s < res.skills.length; s++) {
+    var t = res.pts[res.skills[s]] || 0;
+    if (st.talSkill === res.skills[s]) t += st.talPts;
+    var jewelPts = 0;
+    var pool = (DB._vals.decorations || []);
+    for (var did in decoNames) {
+      var dd = DB.byId('decorations', parseInt(did, 10));
+      if (!dd) continue;
+      for (var ds = 0; ds < dd.skills.length; ds++) if (dd.skills[ds].tree === res.skills[s]) jewelPts += dd.skills[ds].pts * decoNames[did];
+    }
+    totals[res.skills[s]] = t + jewelPts;
+  }
+  var act = [];
+  for (var tn in totals) act.push(esc(tn) + ' <span class="gold">' + totals[tn] + ' pts</span>');
+  h += '<div class="kv" style="margin-top:8px"><div class="k">Activated</div><div class="v">' + act.join(' \u00B7 ') + '</div></div>';
+  h += '<button class="btn" data-saveres="' + idx + '" style="width:100%;margin-top:10px">' + icon('star') + ' SAVE TO REGISTER</button></div>';
+  return h;
+}
+
+/* save a search result into the manual register's storage */
+function asbSaveResult(res) {
+  var data = { head: null, body: null, arms: null, waist: null, legs: null, tal: null, talSkill: null, talPts: 0, talSlots: 0, decos: {} };
+  for (var p = 0; p < res.pieces.length; p++) {
+    var key = res.pieces[p].slot.toLowerCase();
+    data[key] = res.pieces[p];
+  }
+  if (res.tal && res.tal.talSkill) {
+    data.talSkill = res.tal.talSkill;
+    data.talPts = res.tal.talPts;
+    data.talSlots = res.tal.talSlots;
+  }
+  /* flatten jewels back into the manual register's decos map (slot order) */
+  var dk = 0;
+  for (var b = 0; b < res.pieces.length && b < res.fill.assign.length; b++) {
+    var slotKey = res.pieces[b].slot.toLowerCase();
+    var bin = res.fill.assign[b];
+    for (var jid in bin) {
+      var dec = DB.byId('decorations', parseInt(jid, 10));
+      if (!dec) continue;
+      for (var c = 0; c < bin[jid]; c++) {
+        data.decos[slotKey + '_' + dk] = dec;
+        dk++;
+      }
+    }
+  }
+  MH.state.asbSets = MH.state.asbSets || [];
+  MH.state.asbSets.push({ name: 'Search set ' + (MH.state.asbSets.length + 1), def: res.def, skills: res.skills.join(', '), data: data });
+  MH.save();
+}
+
+/* ============================================================ MANUAL */
+
+Views.asbManual = function (view) {
+  view.innerHTML = loading();
+  all([DB.armor(), DB.load('decorations'), DB.skills()]).then(function () {
+    var st = MH.state.asb || (MH.state.asb = { head: null, body: null, arms: null, waist: null, legs: null, tal: null, talSkill: null, talPts: 0, talSlots: 0, decos: {} });
+
+    function pickArmor(slot, current, cb) {
+      var pieces = DB._vals.armor.slice(0).sort(function (a, b) {
+        return a.rar - b.rar || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      });
+      MH.openModal('Choose ' + slot + ' Armor', function (box, close) {
+        box.innerHTML = '<div class="searchbar">' + icon('search') + '<input id="pm-search" placeholder="Search…"></div>' +
+          '<div class="chip-row" id="pm-ht"><span class="chip active" data-h="All">All</span><span class="chip" data-h="Blade">Blade</span><span class="chip" data-h="Gunner">Gunner</span></div>' +
+          '<div id="pm-list"></div>';
+        var filter = { q: '', ht: 'All' };
+        function render() {
+          var h = '<ul class="row-list">';
+          if (current !== null && current !== undefined) {
+            h += '<li class="row" data-clear="1">' + slotImg(null, '', 'x') + '<div class="r-main"><div class="r-name">Clear this slot</div></div></li>';
+          }
+          for (var i = 0; i < pieces.length; i++) {
+            var a = pieces[i];
+            if (a.slot !== slot) continue;
+            if (filter.ht !== 'All' && a.ht !== 'Both' && a.ht !== filter.ht) continue;
+            if (filter.q && a.name.toLowerCase().indexOf(filter.q) === -1) continue;
+            h += '<li class="row" data-pid="' + a.id + '"><div class="r-ic"><img loading="lazy" decoding="async" src="' + armorIcon(a) + '"></div>' +
+              '<div class="r-main"><div class="r-name">' + esc(a.name) + '</div>' +
+              '<div class="r-sub">' + a.skills.map(function (s) { return s.tree + ' +' + s.pts; }).join(' &middot; ') + '</div></div>' +
+              '<div class="r-side">Def ' + a.def + '<br>' + slotsDots(a.slots) + '</div></li>';
+          }
+          h += '</ul>';
+          box.querySelector('#pm-list').innerHTML = h;
+          var rows = box.querySelectorAll('.row');
+          for (var r = 0; r < rows.length; r++) {
+            rows[r].onclick = function () {
+              if (this.getAttribute('data-clear')) { cb(null); close(); return; }
+              cb(DB.byId('armor', parseInt(this.getAttribute('data-pid'), 10)));
+              close();
+            };
+          }
+        }
+        box.querySelector('#pm-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); });
+        box.querySelector('#pm-ht').onclick = function (e) {
+          var t = e.target;
+          if (!t.getAttribute || !t.getAttribute('data-h')) return;
+          filter.ht = t.getAttribute('data-h');
+          var cs = this.querySelectorAll('.chip');
+          for (var i = 0; i < cs.length; i++) cs[i].classList.remove('active');
+          t.classList.add('active');
+          render();
+        };
+        render();
+      });
+    }
+
+    function pickDeco(maxSlots, cb) {
+      var decos = DB._vals.decorations;
+      MH.openModal('Slot a Decoration', function (box, close) {
+        box.innerHTML = '<div class="searchbar">' + icon('search') + '<input id="pd-search" placeholder="Search decorations…"></div><div id="pd-list"></div>';
+        function render(q) {
+          var h = '<ul class="row-list"><li class="row" data-clear="1">' + slotImg(null, '', 'x') + '<div class="r-main"><div class="r-name">Remove</div></div></li>';
+          for (var i = 0; i < decos.length; i++) {
+            var d = decos[i];
+            if (d.slots > maxSlots) continue;
+            if (q && d.name.toLowerCase().indexOf(q) === -1) continue;
+            var icn = (DB.byId('items', d.id) && DB.byId('items', d.id).icon) ? DB.byId('items', d.id).icon : 'Jewel-Purple.png';
+            h += '<li class="row" data-did="' + d.id + '"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_items/' + icn + '"></div>' +
+              '<div class="r-main"><div class="r-name">' + esc(d.name) + '</div>' +
+              '<div class="r-sub">' + d.skills.map(function (s) { return s.tree + ' +' + s.pts; }).join(' &middot; ') + '</div></div>' +
+              '<div class="r-side">' + slotsDots(d.slots) + '</div></li>';
+          }
+          h += '</ul>';
+          box.querySelector('#pd-list').innerHTML = h;
+          var rows = box.querySelectorAll('.row');
+          for (var r = 0; r < rows.length; r++) {
+            rows[r].onclick = function () {
+              if (this.getAttribute('data-clear')) { cb(null); close(); return; }
+              var d = null, decos2 = DB._vals.decorations;
+              for (var i = 0; i < decos2.length; i++) if (decos2[i].id === parseInt(this.getAttribute('data-did'), 10)) d = decos2[i];
+              cb(d); close();
+            };
+          }
+        }
+        box.querySelector('#pd-search').oninput = debounce(function () { render(this.value.trim().toLowerCase()); });
+        render('');
+      });
+    }
+
+    function tally(source) {
+      var s = source || st;
+      var totals = {};
+      var def = 0, pieceCount = 0;
+      for (var k in ASB_SLOT_NAME) {
+        var a = s[k];
+        if (!a) continue;
+        pieceCount++;
+        def += a.def;
+        for (var x = 0; x < a.skills.length; x++) totals[a.skills[x].tree] = (totals[a.skills[x].tree] || 0) + a.skills[x].pts;
+      }
+      for (var dk in s.decos) {
+        var d = s.decos[dk];
+        if (!d) continue;
+        for (var ds = 0; ds < d.skills.length; ds++) totals[d.skills[ds].tree] = (totals[d.skills[ds].tree] || 0) + d.skills[ds].pts;
+      }
+      if (s.talSkill) totals[s.talSkill] = (totals[s.talSkill] || 0) + (s.talPts || 0);
+      return { totals: totals, def: def, count: pieceCount };
+    }
+
+    function activatedSkills(t) {
+      var trees = DB._vals.skills, tb = {}, out = [];
+      for (var i = 0; i < trees.length; i++) tb[trees[i].name] = trees[i];
+      for (var nm in t.totals) {
+        var tree = tb[nm];
+        if (!tree) continue;
+        for (var s = tree.sk.length - 1; s >= 0; s--) {
+          if (t.totals[nm] >= tree.sk[s].pts) { out.push(tree.sk[s].name); break; }
+        }
+      }
+      return out;
+    }
+
+    function render() {
+      var t = tally();
+      var h = asbTabs('manual');
+      h += '<div class="card"><div class="card-title">' + icon('anvil') + 'Equipped Pieces</div><div class="asb-slots">';
+      for (var i = 0; i < ASB_SLOTS.length; i++) {
+        var key = ASB_SLOTS[i][0], label = ASB_SLOTS[i][1];
+        var a = st[key];
+        h += '<div class="asb-slot"><div class="asb-h"><span class="asb-l">' + label + '</span></div>';
+        if (a) {
+          h += '<button class="asb-pick" data-slot="' + key + '" style="border-style:solid;color:#eeddc2">' + esc(a.name) + '</button>' +
+            '<div class="asb-skill"><span class="sk-t muted">' + a.skills.map(function (s) { return s.tree + ' +' + s.pts; }).join(', ') + '</span><span class="muted small">' + slotsDots(a.slots) + '</span></div>';
+        } else {
+          h += '<button class="asb-pick" data-slot="' + key + '">' + icon('plus') + ' Choose ' + label + '</button>';
+        }
+        h += '</div>';
+      }
+      h += '<div class="asb-slot"><div class="asb-h"><span class="asb-l">Talisman</span></div>' +
+        '<button class="asb-pick" id="asb-tal">' + (st.talSkill ? st.talSkill + ' +' + st.talPts + ' &middot; ' + st.talSlots + ' slots' : icon('plus') + ' Add talisman (manual)') + '</button></div>';
+      h += '</div></div>';
+
+      h += '<div class="card"><div class="card-title">' + icon('shield') + 'Totals</div>' +
+        '<div class="statline"><div class="stat"><div class="s-v">' + t.def + '</div><div class="s-l">Defense</div></div>' +
+        '<div class="stat"><div class="s-v">' + t.count + '/5</div><div class="s-l">Pieces</div></div></div>';
+
+      var trees = DB._vals.skills;
+      var treeByName = {};
+      for (var tr = 0; tr < trees.length; tr++) treeByName[trees[tr].name] = trees[tr];
+      h += '<div class="card"><div class="card-title">' + icon('spark') + 'Skill Activation</div>';
+      var any = false;
+      var names = [];
+      for (var name in t.totals) names.push(name);
+      names.sort(function (a, b) { return t.totals[b] - t.totals[a]; });
+      for (var n = 0; n < names.length; n++) {
+        var skName = names[n];
+        var pts = t.totals[skName];
+        var tree = treeByName[skName];
+        if (!tree) continue;
+        var active = null;
+        for (var s2 = tree.sk.length - 1; s2 >= 0; s2--) {
+          if (pts >= tree.sk[s2].pts) { active = tree.sk[s2]; break; }
+        }
+        h += '<div class="asb-skill' + (active ? ' active' : '') + '">' +
+          '<span class="sk-t">' + MH.skillTreeLinkByName(skName) + '</span><span class="muted">' + pts + ' pts' +
+          (active ? ' &rarr; <span class="gold">' + esc(active.name) + '</span>' : '') + '</span></div>';
+        any = true;
+      }
+      if (!any) h += '<div class="hint">Equip pieces and slot decorations to build skills.</div>';
+      h += '</div>';
+
+      h += '<div class="card"><div class="card-title">' + icon('gear') + 'Slot Decorations</div>' +
+        '<div class="hint" style="margin-bottom:8px">Choose a piece above, then its decoration slots appear here.</div><div id="asb-decos" class="chip-row"></div></div>';
+
+      h += '<div class="card"><div class="card-title">' + icon('star') + 'Save To Register</div>' +
+        '<div style="display:-webkit-flex;display:flex"><input id="asb-name" placeholder="Set name" style="-webkit-flex:1;flex:1;padding:9px 12px;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;outline:none;font-family:Verdana,Tahoma,Arial,sans-serif">' +
+        '<button class="btn" id="asb-save" style="border-radius:2px 0 0 2px">SAVE</button></div></div>';
+
+      var sets = MH.state.asbSets || [];
+      h += '<div class="section-h">' + icon('book') + 'Set Register (' + sets.length + ')<span class="section-h-line"></span></div>';
+      if (sets.length) {
+        h += '<ul class="row-list">';
+        for (var ss = 0; ss < sets.length; ss++) {
+          h += '<li class="row" data-set="' + ss + '"><div class="r-main"><div class="r-name">' + esc(sets[ss].name) + '</div>' +
+            '<div class="r-sub">Def ' + sets[ss].def + ' &middot; ' + (sets[ss].skills || '—') + '</div></div>' +
+            '<span class="r-arrow">\u25B6</span>' +
+            '<button class="fav-btn" data-delset="' + ss + '">' + icon('x') + '</button></li>';
+        }
+        h += '</ul><div class="hint" style="margin-top:6px">Tap a set to view or load it.</div>';
+      } else {
+        h += '<div class="card"><div class="hint">No sets saved yet — build one here or save one from the Set Search.</div></div>';
+      }
+
+      view.innerHTML = h;
+
+      var picks = view.querySelectorAll('.asb-pick[data-slot]');
+      for (var p = 0; p < picks.length; p++) {
+        picks[p].onclick = function () {
+          var key = this.getAttribute('data-slot');
+          pickArmor(key.charAt(0).toUpperCase() + key.slice(1), st[key], function (piece) {
+            if (piece) {
+              st[key] = piece;
+              if (st.decos[key]) delete st.decos[key];
+            } else { st[key] = null; }
+            MH.save(); render();
+          });
+        };
+      }
+
+      document.getElementById('asb-tal').onclick = function () {
+        MH.openModal('Talisman', function (box, close) {
+          var opt = '<option value="">— skill —</option>';
+          for (var i = 0; i < trees.length; i++) opt += '<option value="' + esc(trees[i].name) + '"' + (trees[i].name === st.talSkill ? ' selected' : '') + '>' + esc(trees[i].name) + '</option>';
+          box.innerHTML = '<div class="kv"><div class="k">Skill</div><div class="v"><select id="tal-s" style="width:100%;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px">' + opt + '</select></div></div>' +
+            '<div class="kv"><div class="k">Points</div><div class="v"><input id="tal-p" type="number" value="' + (st.talPts || 0) + '" min="0" max="14" style="width:90px;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px"></div></div>' +
+            '<div class="kv"><div class="k">Slots</div><div class="v"><input id="tal-sl" type="number" value="' + (st.talSlots || 0) + '" min="0" max="3" style="width:90px;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px"></div></div>' +
+            '<div style="margin-top:10px"><button class="btn" id="tal-ok">SAVE</button> <button class="btn ghost" id="tal-clear">CLEAR</button></div>';
+          document.getElementById('tal-ok').onclick = function () {
+            st.talSkill = document.getElementById('tal-s').value || null;
+            st.talPts = parseInt(document.getElementById('tal-p').value, 10) || 0;
+            st.talSlots = parseInt(document.getElementById('tal-sl').value, 10) || 0;
+            MH.save(); close(); render();
+          };
+          document.getElementById('tal-clear').onclick = function () {
+            st.talSkill = null; st.talPts = 0; st.talSlots = 0;
+            MH.save(); close(); render();
+          };
+        });
+      };
+
+      /* decoration slots per equipped piece */
+      var decoBox = document.getElementById('asb-decos');
+      var dhtml = '';
+      for (var dk = 0; dk < ASB_SLOTS.length; dk++) {
+        var kk = ASB_SLOTS[dk][0];
+        if (!st[kk] || !st[kk].slots) continue;
+        var maxS = st[kk].slots;
+        for (var sj = 0; sj < maxS; sj++) {
+          var decoKey = kk + '_' + sj;
+          var placed = st.decos[decoKey];
+          if (placed) {
+            dhtml += '<span class="chip small active" data-deco="' + kk + ':' + sj + '">' + esc(placed.name) + '</span>';
+          } else {
+            var used = 0;
+            for (var ux = 0; ux < sj; ux++) {
+              var pd = st.decos[kk + '_' + ux];
+              if (pd) used += pd.slots || 1;
+            }
+            if (maxS - used >= 1) {
+              dhtml += '<span class="chip small" data-deco="' + kk + ':' + sj + '">' + ASB_SLOTS[dk][1] + ' +' + (sj + 1) + ' ' + icon('plus') + '</span>';
+            }
+          }
+        }
+      }
+      decoBox.innerHTML = dhtml || '<span class="hint">Equip pieces with slots first.</span>';
+      decoBox.onclick = function (e) {
+        var t = e.target;
+        while (t && t !== decoBox && !(t.getAttribute && t.getAttribute('data-deco'))) t = t.parentNode;
+        if (!t.getAttribute || !t.getAttribute('data-deco')) return;
+        var parts = t.getAttribute('data-deco').split(':');
+        var key = parts[0], sj2 = parseInt(parts[1], 10);
+        var used = 0;
+        for (var ux = 0; ux < sj2; ux++) {
+          var pd = st.decos[key + '_' + ux];
+          if (pd) used += pd.slots || 1;
+        }
+        var maxCap = (st[key] && st[key].slots ? st[key].slots : 0) - used;
+        pickDeco(maxCap, function (d) {
+          if (d) st.decos[key + '_' + sj2] = d; else delete st.decos[key + '_' + sj2];
+          MH.save(); render();
+        });
+      };
+
+      document.getElementById('asb-save').onclick = function () {
+        var name = document.getElementById('asb-name').value.trim() || 'Unnamed set';
+        var t2 = tally();
+        MH.state.asbSets = MH.state.asbSets || [];
+        MH.state.asbSets.push({ name: name, def: t2.def, skills: activatedSkills(t2).join(', ') || '—', data: JSON.parse(JSON.stringify(st)) });
+        MH.save();
+        toast('Set saved to register');
+        render();
+      };
+
+      var dels = view.querySelectorAll('[data-delset]');
+      for (var d2 = 0; d2 < dels.length; d2++) {
+        dels[d2].onclick = function (e) {
+          e.stopPropagation();
+          MH.state.asbSets.splice(parseInt(this.getAttribute('data-delset'), 10), 1);
+          MH.save(); render();
+        };
+      }
+      var rows = view.querySelectorAll('[data-set]');
+      for (var r2 = 0; r2 < rows.length; r2++) {
+        rows[r2].onclick = function () {
+          var saved = MH.state.asbSets[parseInt(this.getAttribute('data-set'), 10)];
+          if (!saved) return;
+          var data = saved.data;
+          var t3 = tally(data);
+          MH.openModal('Set: ' + saved.name, function (box, close) {
+            var h = '<div class="tbl-wrap"><table class="tbl"><tr><th>Slot</th><th>Piece</th><th class="num">Def</th></tr>';
+            for (var i = 0; i < ASB_SLOTS.length; i++) {
+              var a = data[ASB_SLOTS[i][0]];
+              h += '<tr><td>' + ASB_SLOTS[i][1] + '</td><td>' + (a ? esc(a.name) : '<span class="muted">—</span>') + '</td><td class="num">' + (a ? a.def : '—') + '</td></tr>';
+            }
+            h += '<tr><td>Talisman</td><td>' + (data.talSkill ? esc(data.talSkill) + ' +' + data.talPts : '<span class="muted">—</span>') + '</td><td class="num">—</td></tr>';
+            h += '</table></div>';
+            h += '<div class="card-title" style="margin-top:10px">Activated Skills</div>';
+            var acts = activatedSkills(t3);
+            if (acts.length) {
+              for (var s2 = 0; s2 < acts.length; s2++) h += '<div class="kv"><div class="k">\u2713</div><div class="v gold">' + esc(acts[s2]) + '</div></div>';
+            } else h += '<div class="hint">No skills activated.</div>';
+            h += '<div style="margin-top:12px">' +
+              '<button class="btn" id="sd-load">LOAD INTO BUILDER</button> ' +
+              '<button class="btn ghost" id="sd-close">CLOSE</button></div>';
+            box.innerHTML = h;
+            document.getElementById('sd-close').onclick = close;
+            document.getElementById('sd-load').onclick = function () {
+              for (var k2 in saved.data) st[k2] = saved.data[k2];
+              MH.save(); close(); render();
+              toast('Loaded "' + saved.name + '"');
+            };
+          });
+        };
+      }
+    }
+
+    render();
+  });
+};

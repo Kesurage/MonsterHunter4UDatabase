@@ -42,7 +42,8 @@ Views.home = function (view) {
     ['asb', 'Armor Set Register', 'Mix sets, tally skills, save builds', 'anvil'],
     ['items', 'Items & Combining', 'Materials, source tracing and recipes', 'bag'],
     ['combining', 'Item Combining Book', 'Every recipe with success rates', 'craft'],
-    ['quests', 'Quests', 'Caravan, Guild Hall, Events and Arena by rank', 'scroll']
+    ['quests', 'Quests', 'Caravan, Guild Hall, Events and Arena by rank', 'scroll'],
+    ['saves', 'Save Monitor', 'Track your real save: progress, box and records', 'book']
   ]);
 
   h += menuList('World', [

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0 Stable v2
+
+- New **Save Monitor**: point the app at your save folder (the 4u-native port's folder, a Checkpoint/JKSM dump, or a Citra/Azahar user folder) and it decrypts hunter slots 1-3, tracking the hunter card, quest progress, the item box, hunting records, awards and the main Palico — live, updating within seconds of an in-game save. Read-only.
+- **Armor Set Register redesigned**: a real set search — pick the skills and the solver finds the sets, decorating each piece and showing which jewel goes where. Relic-only (unobtainable) jewels are filtered out by default; the manual table remains.
+- **Challenge Board v2**: rule pulls cool down between rolls (Time Attack never lands twice in a row), new rules (True Solo, No Flash), new presets (difficulty band, elder-only targets, Pure Hunt), and the contract now names the actual weapon — icon, attack, element, affinity.
+- Experimental **PC build** (Windows/Linux, Electron) shipped alongside the Android APK.
+
 ## 2.0 Stable v1
 
 The first stable build of the remade MH4U Database — everything from 2.0 Remade

@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.png" width="120" alt="MH4U Database"></p>
 
-# MH4U Database 2.0 (Stable v1)
+# MH4U Database 2.0 (Stable v2)
 
 A fully offline companion app for **Monster Hunter 4 Ultimate** — a community remake
 of the original Android app by [kamegami13](https://github.com/kamegami13/MonsterHunter4UDatabase),
@@ -26,6 +26,7 @@ No permissions, no ads, no network — the database ships inside the app.
   kinsect feed simulator
 - **Armor** — all pieces by slot, plus the Set Register for planning mixed sets
 - **Quests, items, combining** — every quest, trade sources for every material, all recipes
+- **Save Monitor** — point the app at your real save folder (4u-native port, Checkpoint/JKSM, Citra/Azahar) and track your hunter, quest progress, item box and hunting records, live and read-only
 - **Extras** — skills, kitchen combos, palico horns, Wyporium, Veggie Elder trades, favorites
 
 ## Credits & license
