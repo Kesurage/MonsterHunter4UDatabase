@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0 Patch 3
+
+- **App logo restored**: the launcher icon and the title-bar emblem are back to the previous logo; the Home section rows keep their real in-game MH4U icons.
+- **Save Monitor — play time fixed**: the game stores play time in seconds; it was being read as minutes, inflating every number 60x. It now shows the true hours and minutes (cross-checked against the guild card copy).
+- **Save Monitor — hunting records fixed**: the monster log follows the in-game monster book order of 68 species (verified against community hunting-log parsers that matched real saves), so hunts and captures now appear under the right monsters. Crown records are shown properly — gold, silver and mini crowns — together with largest and smallest sizes. The tail log slots (rare variants and apex forms, whose order the community docs do not name) are listed separately instead of being misattributed.
+- **Save Monitor — the Palico Ranch**: every palico in the save now appears — the main, all five 1st Stringers and all fifty ranch reserves — with forte, enthusiasm stars, experience and current status (ranch, resting, training, on expedition). Filter by forte, tap any palico for its stats and forte role.
+- **New section — Palicoes**: a full ranch guide with all ten fortes (Leadership through Stamina) and their exact roles and use cases, the 1st Stringer system explained (matching, leadership, enthusiasm, levels), ranch management (recruiting, Meownster Hunter trips, training and rest) and four ready-made team recipes.
+- Audit pass over every Save Monitor field against the documented save format (svanheulen's MH4U user1 format, cross-checked with mh4edit and two independent hunting-log parsers); the weapon-usage order is now labeled with its source.
+
+
 ## 3.0 Patch 2
 
 - **Icons**: every section on Home now uses real in-game MH4U art — the Rathalos icon for the Monster Compendium and the app title, weapon and armor icons straight from the forge for Weapon Forge / Armory / Armor Builder, the game's own ticket, book, jewel, potion, map and charm icons for Quests, the Combining Book, Skills, Items, Locations and the Wyporium, and the Felyne icon for the kitchen. The Android launcher icon is now the Rathalos emblem on a gold-bordered plaque, and loading screens wear it too.

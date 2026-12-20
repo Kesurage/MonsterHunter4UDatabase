@@ -227,5 +227,5 @@ function toast(msg) {
 }
 
 function loading() {
-  return '<div class="loading"><div class="slot-ic lg"><img src="icons_monster/MH4U-Rathalos_Icon.png"></div><div style="margin-top:10px">Loading…</div></div>';
+  return '<div class="loading">' + icon('claw') + '<div style="margin-top:10px">Loading…</div></div>';
 }

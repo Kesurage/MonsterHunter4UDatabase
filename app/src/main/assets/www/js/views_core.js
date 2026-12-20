@@ -49,7 +49,8 @@ Views.home = function (view) {
   h += menuList('World', [
     ['locations', 'Locations', 'Maps, gathering spots and habitats', 'pin', 'icons_items/Map-Icon-White.png'],
     ['skills', 'Skills', 'Skill trees with armor and jewel sources', 'spark', 'icons_items/Jewel-Red.png'],
-    ['kitchen', 'Felyne Kitchen', 'Food combos and ingredient unlocks', 'pot', 'icons_monster/MH4U-Felyne_Icon.png'],
+    ['kitchen', 'Felyne Kitchen', 'Food combos and ingredient unlocks', 'pot', 'icons_items/BBQSpit-Red.png'],
+    ['palicoes', 'Palicoes', 'Forte guide, stringer system and team recipes', 'claw', 'icons_monster/MH4U-Felyne_Icon.png'],
     ['horns', 'Horn Songbook', 'All hunting horn melodies', 'horn', 'icons_weapons/icons_hunting_horn/hunting_horn9.png'],
     ['wyporium', 'Wyporium', 'Trade resources with unlock quests', 'swap', 'icons_items/Charm-Stone-Red.png'],
     ['veggie', 'Veggie Elder', 'Trades by location', 'carrot', 'icons_items/Sac-Red.png']

@@ -209,6 +209,7 @@ var MH4U = (function () {
     equipBox: 0x173E,         /* 1500 x 28-byte records */
     palicoMain: 0xC4B0,
     palicoStringers: 0xF338,  /* 5 x 232 */
+    palicoReserves: 0xF7C0,   /* 50 x 232 */
     guildQuests: 0xDCA8,      /* 10 x 304, current level at +0x129 */
     caravanPts: 0xE8A0,
     card: {
@@ -257,11 +258,21 @@ var MH4U = (function () {
   function palicoStruct(d, o) {
     var name = utf16(d, o, 24);
     if (!name) return null;
+    /* activity state at +0x32: high nibble 4 = resting, 5 = training,
+       0xC = away on a Meownster Hunter trip, low nibble 2 = 1st stringer */
+    var act = u16(d, o + 0x32);
+    var a;
+    if ((act >> 12) === 4) a = 'Resting';
+    else if ((act >> 12) === 5) a = 'Training';
+    else if ((act >> 12) === 12) a = 'On expedition';
+    else if ((act & 15) === 2) a = '1st Stringer';
+    else a = 'Ranch';
     return {
       name: name,
       forte: FORTE_NAMES[d[o + 0x2E]] || '\u2014',
       enthusiasm: d[o + 0x48],
-      exp: u32(d, o + 0x70)
+      exp: u32(d, o + 0x70),
+      act: a
     };
   }
 
@@ -272,7 +283,9 @@ var MH4U = (function () {
       hr: u32(d, O.hr),
       hrp: u32(d, O.hrp),
       funds: u32(d, O.funds),
-      playMinutes: u32(d, O.playG) + u32(d, O.play4),
+      /* play time is stored in SECONDS (both the character counter and the
+         guild card copy) — same convention across the 3DS Monster Hunters */
+      playSeconds: u32(d, O.playG) + u32(d, O.play4),
       caravanPts: u32(d, O.caravanPts),
       cardName: utf16(d, c.name, 24),
       cardHr: u16(d, c.hr),
@@ -294,6 +307,7 @@ var MH4U = (function () {
       awards: 0,
       palico: null,
       stringers: [],
+      reserves: [],
       guildQuestLevels: [],
       equipped: null
     };
@@ -308,14 +322,21 @@ var MH4U = (function () {
     }
     h.weaponUse.sort(function (a, b) { return b.n - a.n; });
 
-    /* monster log: 83 entries of 10 bytes, ordered like the in-game
-       monster book (large monsters in species order) */
+    /* monster log: 83 slots of 10 bytes. Slots 0-67 follow the in-game
+       monster book order (verified against community hunting-log parsers);
+       the tail slots hold the rare variants and apex species.
+       Entry: kills u16, captures u16, largest u16, smallest u16,
+       big-crown u8 (1 silver, 2 gold), small-crown u8 (1 mini). */
     for (var m = 0; m < 83; m++) {
       var mo = c.monsterLog + m * 10;
-      var k = u16(d, mo), cap = u16(d, mo + 2), lg = u16(d, mo + 4), sm = u16(d, mo + 6), cr = u16(d, mo + 8);
-      if (k > 60000 || cap > 60000 || cr > 100) continue;  /* sanity: unmapped garbage */
+      var k = u16(d, mo), cap = u16(d, mo + 2);
+      if (k > 60000 || cap > 60000) continue;  /* sanity: unmapped garbage */
       if (k === 0 && cap === 0) continue;
-      h.monsterLog.push({ i: m, k: k, c: cap, lg: lg, sm: sm, cr: cr });
+      h.monsterLog.push({
+        i: m, k: k, c: cap,
+        lg: u16(d, mo + 4), sm: u16(d, mo + 6),
+        bc: d[mo + 8], sc: d[mo + 9]
+      });
     }
 
     /* awards bitfield (32 bytes) */
@@ -326,11 +347,15 @@ var MH4U = (function () {
     }
     h.awards = aw;
 
-    /* palicoes: main + the five first stringers */
+    /* palicoes: main + the five first stringers + every ranch reserve */
     h.palico = palicoStruct(d, O.palicoMain);
     for (var s = 0; s < 5; s++) {
       var pc = palicoStruct(d, O.palicoStringers + s * 232);
       if (pc) h.stringers.push(pc);
+    }
+    for (var r = 0; r < 50; r++) {
+      var rv = palicoStruct(d, O.palicoReserves + r * 232);
+      if (rv) h.reserves.push(rv);
     }
 
     /* registered guild quests: 10 x 304 bytes, current level at +0x129 */

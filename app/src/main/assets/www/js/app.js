@@ -223,11 +223,12 @@ var ROUTES = [
   [/^#\/settings$/, function (v) { Views.settings(v); }, 'SETTINGS', true],
   [/^#\/challenge$/, function (v) { Views.challenge(v); }, 'CHALLENGE BOARD', true],
   [/^#\/saves$/, function (v) { Views.saves(v); }, 'SAVE MONITOR', true],
+  [/^#\/palicoes$/, function (v) { Views.palicoes(v); }, 'PALICOES', true],
   [/^#\/more$/, function (v) { Views.more(v); }, 'MORE', true]
 ];
 
 /* bottom-bar highlight: every sub-view points at the tab that owns it */
-var NAV_KEYS = { '': 'home', monsters: 'monsters', monster: 'monsters', weapons: 'weapons', weapon: 'weapons', glaive: 'weapons', armor: 'armor', 'armor-piece': 'armor', asb: 'armor', quests: 'quests', quest: 'quests', arena: 'quests', items: 'items', item: 'items', combining: 'items', challenge: 'home', saves: 'home', locations: 'home', location: 'home', skills: 'home', skill: 'home', kitchen: 'home', horns: 'home', wyporium: 'home', veggie: 'home', more: 'more', favorites: 'more', settings: 'more' };
+var NAV_KEYS = { '': 'home', monsters: 'monsters', monster: 'monsters', weapons: 'weapons', weapon: 'weapons', glaive: 'weapons', armor: 'armor', 'armor-piece': 'armor', asb: 'armor', quests: 'quests', quest: 'quests', arena: 'quests', items: 'items', item: 'items', combining: 'items', challenge: 'home', saves: 'home', locations: 'home', location: 'home', skills: 'home', skill: 'home', kitchen: 'home', palicoes: 'home', horns: 'home', wyporium: 'home', veggie: 'home', more: 'more', favorites: 'more', settings: 'more' };
 
 MH.route = function (isBack) {
   var hash = location.hash || '#/';

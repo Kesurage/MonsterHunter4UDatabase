@@ -182,9 +182,9 @@ Views.saves = function (view) {
     MHSave.loadMaps().then(function () { render(); });
   });
 
-  function fmtTime(min) {
-    if (!min) return '\u2014';
-    var h = Math.floor(min / 60), m = min % 60;
+  function fmtTime(secs) {
+    if (!secs) return '\u2014';
+    var h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60;
     return h + 'h ' + m + 'm';
   }
 
@@ -196,15 +196,26 @@ Views.saves = function (view) {
     return MH4U.decryptUser(raw);
   }
 
-  /* the large monsters in the game's monster book order — the log index
-     follows this order (83 large species) */
-  var LOG_ORDER = null;
-  function logOrder() {
-    if (LOG_ORDER) return LOG_ORDER;
-    var bosses = (DB._vals.monsters || []).filter(function (m) { return m.cls === 'Boss'; });
-    bosses.sort(function (a, b) { return a.id - b.id; });
-    LOG_ORDER = bosses;
-    return bosses;
+  /* the in-game monster book order — verified against community hunting-log
+     parsers that matched kills and captures on real saves (PurpleShad0w's
+     MH4U tooling). Log slots 0-67 are these species in this order; the
+     remaining slots hold the rare variants (apex forms and event species). */
+  var SAVE_BOOK = ['Seltas', 'Desert Seltas', 'Lagombi', 'Great Jaggi', 'Velocidrome', 'Gendrome', 'Iodrome', 'Cephadrome', 'Kecha Wacha',
+    'Ash Kecha Wacha', 'Tetsucabra', 'Berserk Tetsucabra', 'Zamtrios', 'Tigerstripe Zamtrios', 'Najarala', 'Tidal Najarala', 'Seltas Queen', 'Desert Seltas Queen',
+    'Nerscylla', 'Shrouded Nerscylla', 'Daimyo Hermitaur', 'Plum Daimyo Hermitaur', 'Gore Magala', 'Shagaru Magala', 'Seregios', 'Rathian', 'Pink Rathian',
+    'Gold Rathian', 'Rathalos', 'Azure Rathalos', 'Silver Rathalos', 'Zinogre', 'Stygian Zinogre', 'Diablos', 'Black Diablos', 'Monoblos',
+    'White Monoblos', 'Brachydios', 'Deviljho', 'Tigrex', 'Brute Tigrex', 'Molten Tigrex', 'Yian Kut-Ku', 'Blue Yian Kut-Ku', 'Yian Garuga',
+    'Gypceros', 'Purple Gypceros', 'Basarios', 'Ruby Basarios', 'Gravios', 'Black Gravios', 'Khezu', 'Red Khezu', 'Congalala',
+    'Emerald Congalala', 'Rajang', 'Kirin', 'Oroshi Kirin', 'Kushala Daora', 'Teostra', 'Chameleos', 'Akantor', 'Ukanlos',
+    "Dah'ren Mohran", 'Dalamadur', 'Shah Dalamadur', 'Gogmazios', 'Fatalis'];
+  var LOG_INDEX = null;
+  function logIndex() {
+    if (LOG_INDEX) return LOG_INDEX;
+    function nrm(s) { return s.toLowerCase().replace(/[^a-z0-9]/g, ''); }
+    var byNorm = {};
+    (DB._vals.monsters || []).forEach(function (m) { byNorm[nrm(m.name)] = m; });
+    LOG_INDEX = SAVE_BOOK.map(function (n) { return byNorm[nrm(n)] || null; });
+    return LOG_INDEX;
   }
 
   function hunterTier(hu) {
@@ -272,7 +283,7 @@ Views.saves = function (view) {
         '<div class="r-main"><div class="r-name" style="font-size:16px">' + esc(hu.name || 'Hunter') + ' <span class="badge ' + tier.cls + '">' + tier.label + '</span></div>' +
         '<div class="r-sub">HR ' + hu.hr + (hu.cardHr && hu.cardHr !== hu.hr ? ' \u00B7 guild card ' + hu.cardHr : '') + '</div></div></div>' +
         '<div class="statline" style="margin-top:10px">' +
-        '<div class="stat"><div class="s-v">' + fmtTime(hu.playMinutes) + '</div><div class="s-l">Play Time</div></div>' +
+        '<div class="stat"><div class="s-v">' + fmtTime(hu.playSeconds || hu.cardPlay) + '</div><div class="s-l">Play Time</div></div>' +
         '<div class="stat"><div class="s-v">' + hu.funds.toLocaleString() + 'z</div><div class="s-l">Zenny</div></div>' +
         '<div class="stat"><div class="s-v">' + hu.caravanPts.toLocaleString() + '</div><div class="s-l">Caravan Pts</div></div>' +
         '<div class="stat"><div class="s-v">' + hu.hrp.toLocaleString() + '</div><div class="s-l">HR Points</div></div></div>' +
@@ -343,7 +354,7 @@ Views.saves = function (view) {
             '<div class="wk-bar"><div class="wk-fill" style="-webkit-transform:scaleX(' + (maxUse ? U.n / maxUse : 0) + ');transform:scaleX(' + (maxUse ? U.n / maxUse : 0) + ');background:var(--gold)"></div></div></div>' +
             '<div class="r-side">' + U.n + '<br><span class="muted small">hunts</span></div></li>';
         }
-        h += '</ul><div class="hint" style="margin-top:6px">Hunt counts across caravan, guild hall and arena.</div></div>';
+        h += '</ul><div class="hint" style="margin-top:6px">Hunt counts across caravan, guild hall and arena, listed in the game\u2019s internal weapon order.</div></div>';
       }
 
       /* item box + pouch */
@@ -365,14 +376,22 @@ Views.saves = function (view) {
         h += '</ul></div>';
       }
 
-      /* hunting records: the 83-entry monster book log */
-      var order = logOrder();
-      var recs = [], totK = 0, totC = 0;
+      /* hunting records: slots 0-67 are the monster book species (verified
+         order); the tail slots are the rare variants and apex forms */
+      var idx = logIndex();
+      var recs = [], tail = [], totK = 0, totC = 0;
       for (var rl = 0; rl < hu.monsterLog.length; rl++) {
         var entry = hu.monsterLog[rl];
-        var mon = order[entry.i] || null;
         totK += entry.k; totC += entry.c;
-        if (mon) recs.push({ m: mon, k: entry.k, c: entry.c, cr: entry.cr, t: entry.k + entry.c });
+        var crowns = [];
+        if (entry.bc === 2) crowns.push('<span class="badge g">\u2605 GOLD</span>');
+        else if (entry.bc === 1) crowns.push('<span class="badge hr">\u2605 SILVER</span>');
+        if (entry.sc === 1) crowns.push('<span class="badge lr">\u2605 MINI</span>');
+        if (entry.i < 68 && idx[entry.i]) {
+          recs.push({ m: idx[entry.i], k: entry.k, c: entry.c, lg: entry.lg, sm: entry.sm, cr: crowns, t: entry.k + entry.c });
+        } else {
+          tail.push({ i: entry.i, k: entry.k, c: entry.c, cr: crowns });
+        }
       }
       recs.sort(function (a, b) { return b.t - a.t; });
       h += '<div class="card"><div class="card-title">' + icon('claw') + 'Hunting Records</div>' +
@@ -380,37 +399,75 @@ Views.saves = function (view) {
         '<div class="stat"><div class="s-v">' + (totK + totC) + '</div><div class="s-l">Total Hunts</div></div>' +
         '<div class="stat"><div class="s-v">' + totK + '</div><div class="s-l">Kills</div></div>' +
         '<div class="stat"><div class="s-v">' + totC + '</div><div class="s-l">Captures</div></div>' +
-        '<div class="stat"><div class="s-v">' + recs.length + '/83</div><div class="s-l">Species</div></div></div>';
+        '<div class="stat"><div class="s-v">' + recs.length + '/68</div><div class="s-l">Book Species</div></div></div>';
       if (recs.length) {
+        var limit = st.showAll ? recs.length : 12;
         h += '<ul class="row-list">';
-        for (var rr = 0; rr < recs.length && rr < 12; rr++) {
+        for (var rr = 0; rr < recs.length && rr < limit; rr++) {
           var R = recs[rr];
-          var img = monsterIcon(R.m);
-          h += '<li class="row" data-go="#/monster/' + R.m.id + '">' + slotImg(img, '', 'claw') +
-            '<div class="r-main"><div class="r-name">' + esc(R.m.name) + '</div>' +
-            '<div class="r-sub">' + R.k + ' hunted \u00B7 ' + R.c + ' captured' + (R.cr ? ' \u00B7 ' + R.cr + ' crown' + (R.cr > 1 ? 's' : '') : '') + '</div></div>' +
+          h += '<li class="row" data-go="#/monster/' + R.m.id + '">' + slotImg(monsterIcon(R.m), '', 'claw') +
+            '<div class="r-main"><div class="r-name">' + esc(R.m.name) + ' ' + R.cr.join(' ') + '</div>' +
+            '<div class="r-sub">' + R.k + ' hunted \u00B7 ' + R.c + ' captured' + (R.lg ? ' \u00B7 largest size ' + R.lg : '') + (R.sm ? ' \u00B7 smallest ' + R.sm : '') + '</div></div>' +
             '<div class="r-side">' + R.t + '<br><span class="muted small">hunts</span></div></li>';
         }
         h += '</ul>';
-        if (recs.length > 12) h += '<div class="hint" style="margin-top:6px">Top 12 of ' + recs.length + ' species hunted \u00B7 ' + (83 - recs.length) + ' never hunted.</div>';
+        h += '<div class="chip-row" style="margin-top:8px"><span class="chip small" id="sv-recall">' + (st.showAll ? 'SHOW TOP 12' : 'SHOW ALL ' + recs.length + ' SPECIES') + '</span></div>';
+        if (tail.length) {
+          h += '<div style="margin-top:8px"><div class="r-sub" style="margin-bottom:4px">Rare variants and apex forms (kept in their own log slots after the 68 book species):</div><ul class="row-list">';
+          for (var tl = 0; tl < tail.length; tl++) {
+            var T = tail[tl];
+            h += '<li class="row"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_monster/MH4U-Felyne_Icon.png" style="opacity:.25"></div>' +
+              '<div class="r-main"><div class="r-name">Rare species \u2014 log slot ' + (T.i + 1) + '</div>' +
+              '<div class="r-sub">' + T.k + ' hunted \u00B7 ' + T.c + ' captured</div></div>' +
+              '<div class="r-side">' + (T.k + T.c) + '<br><span class="muted small">hunts</span></div></li>';
+          }
+          h += '</ul><div class="hint" style="margin-top:4px">The community format docs do not name these tail slots \u2014 apex forms and rare event species (Furious Rajang, Savage Deviljho, the extra Fatalis forms and their like) are stored there without a published order.</div></div>';
+        }
       } else {
         h += '<div class="hint">No hunting records yet — large monsters hunted or captured appear here.</div>';
       }
       h += '</div>';
 
-      /* palicoes */
-      if (hu.palico || hu.stringers.length) {
-        h += '<div class="card"><div class="card-title">' + icon('claw') + 'Palicoes</div><ul class="row-list">';
-        var cats = [];
-        if (hu.palico) cats.push({ p: hu.palico, tag: 'Main' });
-        for (var sg = 0; sg < hu.stringers.length; sg++) cats.push({ p: hu.stringers[sg], tag: '1st Stringer' });
-        for (var ci = 0; ci < cats.length; ci++) {
-          var P = cats[ci];
-          h += '<li class="row">' + slotImg('icons_monster/MH4U-Felyne_Icon.png', '', 'claw') +
-            '<div class="r-main"><div class="r-name">' + esc(P.p.name) + '</div>' +
-            '<div class="r-sub">' + P.tag + ' \u00B7 ' + esc(P.p.forte) + ' forte \u00B7 enthusiasm ' + P.p.enthusiasm + '</div></div></li>';
+      /* palico ranch: the whole roster — main, five 1st stringers and every
+         reserve, filterable by forte, tap a palico for its stats */
+      var cats = [];
+      if (hu.palico) cats.push({ p: hu.palico, tag: 'Main Palico' });
+      for (var sg = 0; sg < hu.stringers.length; sg++) cats.push({ p: hu.stringers[sg], tag: '1st Stringer' });
+      for (var rv2 = 0; rv2 < hu.reserves.length; rv2++) cats.push({ p: hu.reserves[rv2], tag: 'Ranch' });
+      if (cats.length) {
+        var palFilter = st.palFilter || 'all';
+        var fortes = {};
+        for (var fc = 0; fc < cats.length; fc++) fortes[cats[fc].p.forte] = 1;
+        var shown = cats.filter(function (c) { return palFilter === 'all' || c.p.forte === palFilter; });
+        var forteDesc = function (f) {
+          var F = (window.PALICO_FORTES || {})[f];
+          return F ? F.desc : 'A ranch palico.';
+        };
+        h += '<div class="card"><div class="card-title">' + icon('claw') + 'Palico Ranch (' + cats.length + ' palicoes)</div>' +
+          '<div class="statline" style="margin-bottom:10px">' +
+          '<div class="stat"><div class="s-v">' + (hu.palico ? 1 : 0) + '</div><div class="s-l">Main</div></div>' +
+          '<div class="stat"><div class="s-v">' + hu.stringers.length + '/5</div><div class="s-l">1st Stringers</div></div>' +
+          '<div class="stat"><div class="s-v">' + hu.reserves.length + '</div><div class="s-l">Reserves</div></div>' +
+          '<div class="stat"><div class="s-v">' + Object.keys(fortes).length + '</div><div class="s-l">Fortes</div></div></div>' +
+          '<div class="chip-row" id="sv-pal-filter"><span class="chip small' + (palFilter === 'all' ? ' active' : '') + '" data-pf="all">ALL</span>';
+        for (var fk in fortes) {
+          h += '<span class="chip small' + (palFilter === fk ? ' active' : '') + '" data-pf="' + esc(fk) + '">' + esc(fk).toUpperCase() + '</span>';
         }
-        h += '</ul></div>';
+        h += '</div><ul class="row-list" id="sv-pal-list" style="margin-top:8px">';
+        for (var ci = 0; ci < shown.length; ci++) {
+          var P = shown[ci];
+          var enth = '\u2605\u2605\u2605\u2605\u2605'.substr(0, P.p.enthusiasm || 0) + '\u2606\u2606\u2606\u2606\u2606'.substr(0, Math.max(0, 5 - (P.p.enthusiasm || 0)));
+          h += '<li class="row pal-row" data-pi="' + ci + '" style="cursor:pointer">' +
+            slotImg('icons_monster/MH4U-Felyne_Icon.png', '', 'claw') +
+            '<div class="r-main"><div class="r-name">' + esc(P.p.name) + (P.tag === 'Main Palico' ? ' <span class="badge g">MAIN</span>' : '') + '</div>' +
+            '<div class="r-sub">' + esc(P.tag) + ' \u00B7 ' + esc(P.p.forte) + ' forte \u00B7 <span class="gold">' + enth + '</span></div></div>' +
+            '<div class="r-side">' + P.p.exp.toLocaleString() + '<br><span class="muted small">exp</span></div></li>' +
+            '<li class="pal-detail" data-pd="' + ci + '" style="display:none;padding:4px 8px 12px;border-bottom:1px solid var(--line)">' +
+            '<div class="r-sub" style="margin-bottom:2px"><span class="gold">' + esc(P.p.forte) + '</span> forte \u2014 ' + esc(forteDesc(P.p.forte)) + '</div>' +
+            '<div class="r-sub">Enthusiasm ' + (P.p.enthusiasm || 0) + '/5 \u00B7 Experience ' + P.p.exp.toLocaleString() + ' \u00B7 Status: ' + esc(P.p.act) + '</div>' +
+            '<div class="r-sub muted">Forte guide: <span class="inline-link" data-goto="#/palicoes">Palico Ranch guide</span></div></li>';
+        }
+        h += '</ul><div class="hint" style="margin-top:6px">Tap a palico to expand its stats. The full forte guide lives in the <span class="inline-link" data-goto="#/palicoes">Palicoes</span> section.</div></div>';
       }
     }
 
@@ -437,6 +494,31 @@ Views.saves = function (view) {
     }
     var re = document.getElementById('sv-re');
     if (re) re.onclick = function () { MHSave.refresh(render); toast('Save re-read'); };
+
+    /* hunting records: show-all toggle */
+    var recall = document.getElementById('sv-recall');
+    if (recall) recall.onclick = function () {
+      st.showAll = !st.showAll;
+      MH.save(); render();
+    };
+
+    /* palicoes: forte filter + tap-to-expand stats */
+    var palFilterRow = document.getElementById('sv-pal-filter');
+    if (palFilterRow) palFilterRow.onclick = function (e) {
+      var t = e.target;
+      if (!t.getAttribute || !t.getAttribute('data-pf')) return;
+      st.palFilter = t.getAttribute('data-pf');
+      MH.save(); render();
+    };
+    var palList = document.getElementById('sv-pal-list');
+    if (palList) palList.onclick = function (e) {
+      var t = e.target;
+      while (t && t !== palList && !(t.getAttribute && (t.getAttribute('data-pi') !== null && t.getAttribute('data-pi') !== '' && t.classList.contains('pal-row')))) t = t.parentNode;
+      if (!t || !t.getAttribute || !t.classList.contains('pal-row')) return;
+      var pi = t.getAttribute('data-pi');
+      var det = palList.querySelector('[data-pd="' + pi + '"]');
+      if (det) det.style.display = det.style.display === 'none' ? 'block' : 'none';
+    };
 
     /* item box search */
     var q = document.getElementById('sv-item-q');
