@@ -1,9 +1,21 @@
 /* MH4U Database 2.0 — Monster Compendium (organized by class and family) */
 'use strict';
 
-var TYPE_ORDER = ['Elder Dragon', 'Flying Wyvern', 'Bird Wyvern', 'Brute Wyvern', 'Fanged Wyvern',
-  'Fanged Beast', 'Snake Wyvern', 'Piscine Wyvern', 'Carapaceon', 'Amphibian',
-  'Neopteron', 'Temnoceran', 'Herbivore', 'Lynian', '\uff1f\uff1f\uff1f'];
+/* Sections follow the game's compendium: every species appears where the game
+   first introduces it — small monsters and early species (Jaggi, Seltas…)
+   first, elders and ??? at the very end. Order comes straight from the data's
+   in-game IDs, so it can never drift out of sequence. */
+function monsterTypeOrder(mons) {
+  var first = {};
+  var order = [];
+  for (var i = 0; i < mons.length; i++) {
+    var t = mons[i].type;
+    if (first[t] === undefined) { first[t] = mons[i].id; order.push(t); }
+    else if (mons[i].id < first[t]) first[t] = mons[i].id;
+  }
+  order.sort(function (a, b) { return first[a] - first[b]; });
+  return order;
+}
 
 /* Row renderer shared by favorites */
 Views._monsterRow = function (m) {
@@ -19,12 +31,13 @@ Views.monsters = function (view, params) {
   view.innerHTML = loading();
   DB.monsters().then(function (mons) {
     var filter = { type: 'All', q: '' };
+    var TYPES = monsterTypeOrder(mons);
 
     var h = '<div class="searchbar">' + icon('search') + '<input id="m-search" type="text" placeholder="Search monsters…"></div>' +
       '<div class="chip-row" id="m-chips">' +
       '<span class="chip active" data-f="All">All</span>';
-    for (var t = 0; t < TYPE_ORDER.length; t++) {
-      h += '<span class="chip" data-f="' + esc(TYPE_ORDER[t]) + '">' + esc(TYPE_ORDER[t]) + '</span>';
+    for (var t = 0; t < TYPES.length; t++) {
+      h += '<span class="chip" data-f="' + esc(TYPES[t]) + '">' + esc(TYPES[t]) + '</span>';
     }
     h += '</div><div id="m-body"></div>';
     view.innerHTML = h;
@@ -49,7 +62,7 @@ Views.monsters = function (view, params) {
       }
 
       var h2 = '';
-      var types = filter.type === 'All' ? TYPE_ORDER : [filter.type];
+      var types = filter.type === 'All' ? TYPES : [filter.type];
       for (var ty = 0; ty < types.length; ty++) {
         var fams = byType[types[ty]];
         if (!fams) continue;

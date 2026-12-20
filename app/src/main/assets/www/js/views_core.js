@@ -23,19 +23,19 @@ function menuList(title, items) {
 Views.home = function (view) {
   var h = '';
 
-  h += '<div class="hero">' +
-    '<div class="hero-title">MONSTER HUNTER<br><span class="h-red">4 ULTIMATE</span> DATABASE</div>' +
-    '<div class="hero-sub">The complete offline companion — monsters, forge trees, armor sets, quests and every trade in the game. Community continuation of the original app.</div></div>';
-
-  /* Hunt Roulette */
-  h += '<div class="card roulette"><div class="card-title">' + icon('dice') + 'Hunt Roulette — What Should I Hunt Tonight?</div>' +
+  /* Challenge Board — quick rolls; the full system lives in its own section */
+  h += '<div class="card roulette"><div class="card-title">' + icon('dice') + 'Challenge Board — Tonight\u2019s Hunt</div>' +
     '<div class="roulette-card" id="roulette-card">' +
-    '<div class="r-sub">Roll for a random target</div>' +
+    '<div class="r-sub">Roll a G-rank target or a full random contract</div>' +
     '</div>' +
-    '<button class="btn" id="roulette-btn">' + icon('dice') + ' ROLL</button></div>';
+    '<div style="display:-webkit-flex;display:flex;gap:8px">' +
+    '<button class="btn" id="roll-g" style="-webkit-flex:1;flex:1">' + icon('dice') + ' G-RANK TARGET</button>' +
+    '<button class="btn gold" id="roll-full" style="-webkit-flex:1;flex:1">' + icon('spark') + ' FULL CHALLENGE</button></div>' +
+    '<div class="hint" style="margin-top:9px">Presets, rules and full stats on the <span class="inline-link" data-goto="#/challenge">Challenge Board</span>.</div></div>';
 
   /* Main menu — organized like the game's own menus */
   h += menuList('Hunter\u2019s Tools', [
+    ['challenge', 'Challenge Board', 'G-rank rolls and randomized hunt contracts', 'dice'],
     ['monsters', 'Monster Compendium', 'All 106 monsters by class and family', 'claw'],
     ['weapons', 'Weapon Forge', '14 classes with full upgrade trees', 'sword'],
     ['armor', 'Armory', 'Every armor piece with skills and crafting', 'shield'],
@@ -56,35 +56,14 @@ Views.home = function (view) {
 
   view.innerHTML = h;
 
-  /* Roulette behavior */
-  var btn = document.getElementById('roulette-btn');
-  var card = document.getElementById('roulette-card');
-  btn.onclick = function () {
-    DB.ensure(['monsters', 'locations']).then(function () {
-      var mons = DB._vals.monsters;
-      var pool = [];
-      for (var i = 0; i < mons.length; i++) {
-        if (mons[i].cls !== 'Boss') continue;
-        pool.push(mons[i]);
-      }
-      if (!pool.length) return;
-      var roll = function (n) {
-        var m = pool[Math.floor(Math.random() * pool.length)];
-        var img = monsterIcon(m);
-        var rank = (m.rew && m.rew.length) ? m.rew[m.rew.length - 1].rank : 'HR';
-        card.innerHTML = '<div class="r-sub">Tonight\u2019s target</div>' +
-          '<div class="slot-ic lg r-ic" style="margin:0 auto 8px">' + (img ? '<img loading="lazy" decoding="async" src="' + img + '">' : icon('claw')) + '</div>' +
-          '<div class="r-name">' + esc(m.name) + '</div>' +
-          '<div class="r-sub">' + RANK_LABEL[rank] + ' &middot; ' + (m.hab && m.hab.length ? MH.locName(m.hab[0].lid) : 'Anywhere') + '</div>';
-        if (n > 0) { setTimeout(function () { roll(n - 1); }, 70); }
-        else {
-          card.parentNode.classList.remove('rolling');
-          card.onclick = function () { MH.go('#/monster/' + m.id); };
-        }
-      };
-      card.parentNode.classList.add('rolling');
-      roll(9);
-    });
+  /* quick rolls hand off to the Challenge Board section, which owns the system */
+  document.getElementById('roll-g').onclick = function () {
+    MH.state.chalQuick = 'g';
+    MH.go('#/challenge');
+  };
+  document.getElementById('roll-full').onclick = function () {
+    MH.state.chalQuick = 'full';
+    MH.go('#/challenge');
   };
 };
 
@@ -97,7 +76,7 @@ Views.more = function (view) {
     ['settings', 'Settings & About', 'Themes, animations, data reset', 'gear']
   ]);
   h += '<div class="card"><div class="card-title">' + icon('info') + 'About</div>' +
-    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 Remade is an offline companion app for Monster Hunter 4 Ultimate, a community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
+    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 (Stable v1) is an offline companion app for Monster Hunter 4 Ultimate — the community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Game data compiled by the community and originally sourced from <span class="gold">Kiranico</span>. Monster Hunter is a trademark of Capcom. This is a fan-made, non-commercial reference tool under the MIT license.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Source code: <span class="gold">github.com/Kesurage/MonsterHunter4UDatabase</span></p></div>';
   view.innerHTML = h;
@@ -144,7 +123,7 @@ Views.settings = function (view) {
     '<div style="margin-top:10px"><button class="btn ghost small" id="reset-all">Clear favorites, saved sets & kinsect plan</button></div></div>';
 
   h += '<div class="card"><div class="card-title">' + icon('info') + 'About</div>' +
-    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 Remade is an offline companion app for Monster Hunter 4 Ultimate, a community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
+    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 (Stable v1) is an offline companion app for Monster Hunter 4 Ultimate — the community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Game data compiled by the community and originally sourced from <span class="gold">Kiranico</span>. Monster Hunter is a trademark of Capcom. This is a fan-made, non-commercial reference tool under the MIT license.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Source code: <span class="gold">github.com/Kesurage/MonsterHunter4UDatabase</span></p></div>';
 

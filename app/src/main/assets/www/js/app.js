@@ -8,7 +8,9 @@ MH.state = {
   asb: store.get('asb', null),
   asbSets: store.get('asbSets', []),
   kinsect: store.get('kinsect', { feeds: [] }),
-  settings: store.get('settings', { theme: 'classic', animations: true })
+  settings: store.get('settings', { theme: 'classic', animations: true }),
+  chalPreset: store.get('chalPreset', { rank: 'auto', wc: 'auto', rcnt: 2 }),
+  lastChal: store.get('lastChal', null)
 };
 MH.save = function () {
   store.set('fav', MH.state.fav);
@@ -16,6 +18,8 @@ MH.save = function () {
   store.set('asbSets', MH.state.asbSets);
   store.set('kinsect', MH.state.kinsect);
   store.set('settings', MH.state.settings);
+  store.set('chalPreset', MH.state.chalPreset);
+  store.set('lastChal', MH.state.lastChal);
 };
 
 /* ============================================================ settings: theme, motion */
@@ -217,10 +221,12 @@ var ROUTES = [
   [/^#\/veggie$/, function (v) { Views.veggie(v); }, 'VEGGIE ELDER', true],
   [/^#\/favorites$/, function (v) { Views.favorites(v); }, 'FAVORITES', true],
   [/^#\/settings$/, function (v) { Views.settings(v); }, 'SETTINGS', true],
+  [/^#\/challenge$/, function (v) { Views.challenge(v); }, 'CHALLENGE BOARD', true],
   [/^#\/more$/, function (v) { Views.more(v); }, 'MORE', true]
 ];
 
-var NAV_KEYS = { '': 'home', monsters: 'monsters', monster: 'monsters', weapons: 'weapons', weapon: 'weapons', glaive: 'weapons', armor: 'armor', 'armor-piece': 'armor', asb: 'armor', quests: 'quests', quest: 'quests', items: 'items', item: 'items', more: 'more' };
+/* bottom-bar highlight: every sub-view points at the tab that owns it */
+var NAV_KEYS = { '': 'home', monsters: 'monsters', monster: 'monsters', weapons: 'weapons', weapon: 'weapons', glaive: 'weapons', armor: 'armor', 'armor-piece': 'armor', asb: 'armor', quests: 'quests', quest: 'quests', arena: 'quests', items: 'items', item: 'items', combining: 'items', challenge: 'home', locations: 'home', location: 'home', skills: 'home', skill: 'home', kitchen: 'home', horns: 'home', wyporium: 'home', veggie: 'home', more: 'more', favorites: 'more', settings: 'more' };
 
 MH.route = function (isBack) {
   var hash = location.hash || '#/';
@@ -235,8 +241,9 @@ MH.route = function (isBack) {
     navs[n].classList.toggle('active', k === navKey);
   }
 
-  /* top-bar back arrow: visible on every screen except home */
-  document.getElementById('tb-back').classList.toggle('hidden', navKey === 'home');
+  /* top-bar back arrow: visible on every screen except the home panel itself
+     (sub-views like the Challenge Board highlight Home but still stack back) */
+  document.getElementById('tb-back').classList.toggle('hidden', /^#?\/?$/.test(hash));
 
   for (var i = 0; i < ROUTES.length; i++) {
     var m = hash.match(ROUTES[i][0]);

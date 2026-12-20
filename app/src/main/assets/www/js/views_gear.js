@@ -57,6 +57,15 @@ Views.weaponTree = function (view, cls) {
       }
     }
 
+    /* forge order: the smithy's book starts at the beginning of the game —
+       starter lines (Iron, Bone) first, then every branch climbs by rarity
+       and attack, so the tree always reads from fresh-hunter gear upward */
+    function forgeOrder(a, b) {
+      return a.rar - b.rar || a.atk - b.atk || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    }
+    roots.sort(forgeOrder);
+    for (var kp in kids) if (kids[kp].length > 1) kids[kp].sort(forgeOrder);
+
     function node(w) {
       var children = kids[w.id] || [];
       var leaf = children.length === 0;
@@ -276,6 +285,12 @@ Views.armor = function (view, params) {
     var slots = ['Head', 'Body', 'Arms', 'Waist', 'Legs'];
     var filter = { slot: 'Head', ht: 'All', q: '' };
 
+    /* the smithy's book order: starter sets (Rarity 1) come first, then every
+       set climbs by rarity — the game's own progression, not the alphabet */
+    var sorted = all.slice(0).sort(function (a, b) {
+      return a.rar - b.rar || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    });
+
     var h = '<div class="card"><div class="hint">Armor comes in five slots, and every piece belongs to a <span class="gold">Blade</span> (melee) or <span class="gold">Gunner</span> set. Pieces carry skill points — collect enough across a set and its skills activate. The <span class="inline-link" data-goto="#/asb">Set Register</span> mixes pieces from any set to plan builds.</div></div>' +
       '<div class="searchbar">' + icon('search') + '<input id="a-search" placeholder="Search armor…"></div>' +
       '<div class="chip-row" id="a-slots">' +
@@ -291,8 +306,8 @@ Views.armor = function (view, params) {
     function render() {
       var out = '';
       var shown = 0;
-      for (var i = 0; i < all.length; i++) {
-        var a = all[i];
+      for (var i = 0; i < sorted.length; i++) {
+        var a = sorted[i];
         if (a.slot !== filter.slot) continue;
         if (filter.ht !== 'All' && a.ht !== 'Both' && a.ht !== filter.ht) continue;
         if (filter.q && a.name.toLowerCase().indexOf(filter.q) === -1) continue;
@@ -403,7 +418,10 @@ Views.asb = function (view) {
     var st = MH.state.asb || (MH.state.asb = { head: null, body: null, arms: null, waist: null, legs: null, tal: null, talSkill: null, talPts: 0, talSlots: 0, decos: {} });
 
     function pickArmor(slot, current, cb) {
-      var pieces = DB._vals.armor;
+      /* same smithy-book order as the Armory — starter sets first */
+      var pieces = DB._vals.armor.slice(0).sort(function (a, b) {
+        return a.rar - b.rar || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      });
       MH.openModal('Choose ' + slot + ' Armor', function (box, close) {
         box.innerHTML = '<div class="searchbar">' + icon('search') + '<input id="pm-search" placeholder="Search…"></div>' +
           '<div class="chip-row" id="pm-ht"><span class="chip active" data-h="All">All</span><span class="chip" data-h="Blade">Blade</span><span class="chip" data-h="Gunner">Gunner</span></div>' +
