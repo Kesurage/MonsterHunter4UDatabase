@@ -291,14 +291,14 @@ Views.armor = function (view, params) {
       return a.rar - b.rar || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     });
 
-    var h = '<div class="card"><div class="hint">Armor comes in five slots, and every piece belongs to a <span class="gold">Blade</span> (melee) or <span class="gold">Gunner</span> set. Pieces carry skill points — collect enough across a set and its skills activate. The <span class="inline-link" data-goto="#/asb">Set Register</span> mixes pieces from any set to plan builds.</div></div>' +
+    var h = '<div class="card"><div class="hint">Armor comes in five slots, and every piece belongs to a <span class="gold">Blade</span> (melee) or <span class="gold">Gunner</span> set. Pieces carry skill points — collect enough across a set and its skills activate. The <span class="inline-link" data-goto="#/asb">Armor Builder</span> searches full sets and mixes pieces from any set to plan builds.</div></div>' +
       '<div class="searchbar">' + icon('search') + '<input id="a-search" placeholder="Search armor…"></div>' +
       '<div class="chip-row" id="a-slots">' +
       slots.map(function (s) { return '<span class="chip' + (s === 'Head' ? ' active' : '') + '" data-s="' + s + '">' + s + '</span>'; }).join('') +
       '</div><div class="chip-row" id="a-ht">' +
       '<span class="chip active" data-h="All">All Types</span><span class="chip" data-h="Blade">Blade</span><span class="chip" data-h="Gunner">Gunner</span>' +
       '</div><div id="a-list"></div>' +
-      '<div style="margin-top:14px"><a class="btn gold" href="#/asb">' + icon('anvil') + ' OPEN SET REGISTER</a></div>';
+      '<div style="margin-top:14px"><a class="btn gold" href="#/asb">' + icon('anvil') + ' OPEN ARMOR BUILDER</a></div>';
     view.innerHTML = h;
 
     var listEl = document.getElementById('a-list');

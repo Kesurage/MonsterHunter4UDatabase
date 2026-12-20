@@ -204,7 +204,7 @@ var ROUTES = [
   [/^#\/glaive$/, function (v) { Views.weaponTree(v, 'Insect Glaive'); }, 'INSECT GLAIVE', true],
   [/^#\/armor$/, function (v) { Views.armor(v); }, 'ARMORY', true],
   [/^#\/armor-piece\/(\d+)$/, function (v, m) { Views.armorPiece(v, m[1]); }, 'ARMOR PIECE', true],
-  [/^#\/asb(\/manual)?$/, function (v, p) { Views.asb(v, p); }, 'ARMOR SET REGISTER', true],
+  [/^#\/asb(\/manual)?$/, function (v, p) { Views.asb(v, p); }, 'ARMOR BUILDER', true],
   [/^#\/items$/, function (v) { Views.items(v); }, 'ITEMS', true],
   [/^#\/item\/(\d+)$/, function (v, m) { Views.item(v, m[1]); }, 'ITEM', true],
   [/^#\/combining$/, function (v) { Views.combining(v); }, 'COMBINING', true],

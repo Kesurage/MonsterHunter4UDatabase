@@ -1,8 +1,10 @@
-/* MH4U Database 2.0 — Challenge Board v2: G-rank target rolls and random
-   hunt contracts. The roller draws target, rank, a real weapon (with its
-   element and stats), grounds and rules from database stats; presets pin
-   rank, weapon, rule intensity, difficulty band and target family. Rule
-   pulls cool down between rolls so Time Attack no longer dominates. */
+/* MH4U Database 3.0 — Challenge Board v3: G-rank target rolls and random
+   hunt contracts. Each full challenge now requisitions ARMOR too — from a
+   free choice to a complete matching set, low-rank-only gear, ragtag or
+   slotless builds — always legal for the drawn weapon (gunner weapons only
+   get gunner-wearable sets). Difficulty weighs the armor requisition and
+   the weapon matchup, rule pulls cool down between rolls, and Time Attack
+   never lands twice in a row. */
 'use strict';
 
 /* ---------------------------------------------------------- rule pool */
@@ -19,6 +21,24 @@ var CHAL_RULES = [
   { id: 'fashion', icon: 'shield',name: 'Fashion Hunt',  text: 'No armor skills — the set is pure fashion.',    w: 1 }
 ];
 
+/* armor requisitions: from free choice to deliberately punishing builds */
+var CHAL_ARMOR = [
+  { id: 'free',    icon: 'shield', sev: 0, w: 34, name: 'Free Choice',
+    text: 'Any armor you like — wear whatever gets it done.' },
+  { id: 'fullset', icon: 'anvil',  sev: 1, w: 18, name: 'Full Set',
+    text: 'Wear the complete matching set — all five pieces, no mixing.' },
+  { id: 'lowgear', icon: 'claw',   sev: 3, w: 8,  name: 'Low Rank Gear',
+    text: 'Every armor piece must be rarity 3 or lower — starter gear, whatever the target is.' },
+  { id: 'ragtag',  icon: 'dice',   sev: 1, w: 10, name: 'Ragtag',
+    text: 'Each of the five pieces must come from a different armor family.' },
+  { id: 'samerar', icon: 'gear',   sev: 1, w: 8,  name: 'Uniform Rarity',
+    text: 'All five pieces must share the same rarity.' },
+  { id: 'noslots', icon: 'x',      sev: 2, w: 7,  name: 'Slotless',
+    text: 'Every piece must have 0 decoration slots — no jewels anywhere.' },
+  { id: 'notal',   icon: 'lock',   sev: 1, w: 8,  name: 'No Talisman',
+    text: 'No talisman allowed — armor and weapon only.' }
+];
+
 var CHAL_TAGS = ['Wycademy Request', 'Caravaneer\u2019s Trial', 'Guild Contract', 'Everwood Rumor',
   'Trophy Hunt', 'Arena Wager', 'Dundorma Notice', 'Prowler\u2019s Pick', 'Master\u2019s Test'];
 
@@ -26,6 +46,8 @@ var CHAL_RANKS = [['auto', 'AUTO'], ['LR', 'LOW RANK'], ['HR', 'HIGH RANK'], ['G
 var CHAL_BANDS = [['any', 'ANY'], ['easy', 'EASY \u22645'], ['hard', 'HARD \u22657']];
 var CHAL_TARGETS = [['any', 'ANY'], ['elder', 'ELDER DRAGONS']];
 var CHAL_INTENSITY = [0, 1, 2, 3];
+
+var CHAL_GUNNER_CLASSES = ['Bow', 'Light Bowgun', 'Heavy Bowgun'];
 
 function chalPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
@@ -82,7 +104,103 @@ function chalQuests(m, rank) {
   return out;
 }
 
-function chalDifficulty(m, rank, ruleCount) {
+/* weapon class -> armor the hunter can legally wear with it */
+function chalWeaponHT(cls) {
+  return CHAL_GUNNER_CLASSES.indexOf(cls) !== -1 ? 'Gunner' : 'Blade';
+}
+
+/* ---------------------------------------------------------- armor sets */
+
+/* strip the slot word from an armor name: "Kecha Cap S" -> "Kecha S" */
+var CHAL_SLOT_WORDS = {
+  Cap: 1, Helm: 1, Hood: 1, Mask: 1, Hat: 1, Circlet: 1, Turban: 1, Bandana: 1, Feather: 1,
+  Visor: 1, Face: 1, Tricorne: 1, Tiara: 1,
+  Mail: 1, Vest: 1, Robe: 1, Shirt: 1, Suit: 1, Garb: 1, Jacket: 1, Duster: 1, Plate: 1,
+  Suspenders: 1, Chestplate: 1, Coat: 1,
+  Braces: 1, Guards: 1, Vambraces: 1, Gauntlets: 1, Gloves: 1, Armlets: 1, Cuffs: 1,
+  Belt: 1, Tassets: 1, Faulds: 1, Kilt: 1, Pouch: 1, Wrap: 1, Skirt: 1,
+  Greaves: 1, Leggings: 1, Boots: 1, Pants: 1, Trousers: 1, Hakama: 1, Socks: 1,
+  Sandals: 1, Feet: 1, Cuisses: 1, Jammers: 1
+};
+
+function chalArmorSetKey(name) {
+  var out = [];
+  var parts = name.split(' ');
+  for (var i = 0; i < parts.length; i++) {
+    if (!CHAL_SLOT_WORDS[parts[i]]) out.push(parts[i]);
+  }
+  var key = out.join(' ').trim();
+  return key || name;
+}
+
+/* all complete 5-piece sets, keyed by set name; each entry covers
+   Head..Legs. Filtered to pieces a given hunter type can legally wear
+   with the drawn weapon, and unisex pieces so any hunter can equip it. */
+var CHAL_SETS_CACHE = {};
+function chalFullSets(ht) {
+  var ck = ht || 'All';
+  if (CHAL_SETS_CACHE[ck]) return CHAL_SETS_CACHE[ck];
+  var armor = DB._vals.armor || [];
+  var bySet = {};
+  for (var i = 0; i < armor.length; i++) {
+    var a = armor[i];
+    if (ht && a.ht !== 'Both' && a.ht !== ht) continue;
+    if (a.gender && a.gender !== 'Both') continue;
+    var key = chalArmorSetKey(a.name);
+    if (!bySet[key]) bySet[key] = {};
+    bySet[key][a.slot] = a;
+  }
+  var sets = [];
+  for (var k in bySet) {
+    var g = bySet[k];
+    if (g.Head && g.Body && g.Arms && g.Waist && g.Legs) {
+      sets.push({ name: k, pieces: [g.Head, g.Body, g.Arms, g.Waist, g.Legs] });
+    }
+  }
+  sets.sort(function (a, b) { return a.pieces[0].rar - b.pieces[0].rar; });
+  CHAL_SETS_CACHE[ck] = sets;
+  return sets;
+}
+
+/* roll the armor requisition; always legal for the weapon type */
+function chalRollArmor(rank, weaponClass) {
+  var ht = weaponClass ? chalWeaponHT(weaponClass) : null;
+  var pool = [];
+  for (var p = 0; p < CHAL_ARMOR.length; p++) {
+    if (CHAL_ARMOR[p].id === 'fullset' && !chalFullSets(ht).length) continue;
+    pool.push(CHAL_ARMOR[p]);
+  }
+  var total = 0;
+  for (var w = 0; w < pool.length; w++) total += pool[w].w;
+  var roll = Math.random() * total;
+  var chosen = pool[pool.length - 1];
+  for (var c = 0; c < pool.length; c++) {
+    roll -= pool[c].w;
+    if (roll <= 0) { chosen = pool[c]; break; }
+  }
+
+  var out = { id: chosen.id, sev: chosen.sev, set: null, pieces: null, low: 0 };
+  if (chosen.id === 'fullset') {
+    var sets = chalFullSets(ht);
+    var set = chalPick(sets);
+    /* the severest flavour: sometimes force a low-rank set against anything */
+    if (rank !== 'LR' && Math.random() < 0.3) {
+      var low = sets.filter(function (s) { return s.pieces[0].rar <= 4; });
+      if (low.length) set = chalPick(low);
+    }
+    out.set = set.name;
+    out.pieces = set.pieces.map(function (p) { return p.id; });
+    out.sev = set.pieces[0].rar <= 3 ? 3 : (set.pieces[0].rar <= 6 ? 2 : 1);
+    if (rank === 'G' && set.pieces[0].rar <= 6) out.sev += 1;
+    out.low = set.pieces[0].rar;
+  }
+  if (chosen.id === 'lowgear' && rank === 'G') out.sev = 4;
+  return out;
+}
+
+/* ---------------------------------------------------------- difficulty */
+
+function chalDifficulty(m, rank, ruleCount, armor, weapon) {
   var d = rank === 'G' ? 7 : rank === 'HR' ? 4 : 2;
   if (m.type === 'Elder Dragon') d += 2;
   if (/^(Apex|Raging|Savage|Furious|Chaotic|Berserk)\s/.test(m.name)) d += 1;
@@ -90,6 +208,18 @@ function chalDifficulty(m, rank, ruleCount) {
   if (!weak.length) d += 1;
   d += Math.max(0, ruleCount - 1);
   if (rank === 'G' && ruleCount >= 3) d += 1;
+  /* the requisition bites */
+  if (armor) d += armor.sev || 0;
+  /* the weapon matchup: under-ranked steel hurts */
+  if (weapon) {
+    if (rank === 'G' && weapon.rar <= 3) d += 2;
+    else if (rank === 'G' && weapon.rar <= 5) d += 1;
+    else if (rank === 'HR' && weapon.rar <= 2) d += 1;
+    if (weapon.el && weak.length) {
+      var elMap = { fire: 'Fire', water: 'Water', thu: 'Thunder', ice: 'Ice', dra: 'Dragon' };
+      if (weapon.el === elMap[weak[0].key]) d -= 1;   /* elemental edge */
+    }
+  }
   return Math.max(1, Math.min(10, d));
 }
 
@@ -200,6 +330,40 @@ function chalWeaponHTML(spec) {
     '<div class="r-side small">R' + w.rar + '</div><span class="r-arrow">\u25B6</span></div>';
 }
 
+/* the armor requisition: full sets list their five pieces */
+function chalArmorHTML(spec) {
+  if (!spec.armor) return '';
+  var a = spec.armor;
+  var def = null;
+  for (var i = 0; i < CHAL_ARMOR.length; i++) if (CHAL_ARMOR[i].id === a.id) def = CHAL_ARMOR[i];
+  if (!def) return '';
+  var h = '<div class="section-h" style="margin:12px 0 6px">Armor Requisition<span class="section-h-line"></span></div>';
+  if (a.id === 'fullset' && a.pieces) {
+    h += '<div class="kv" style="margin-bottom:6px"><div class="k">' + icon(def.icon) + ' ' + esc(def.name) + '</div>' +
+      '<div class="v">The complete <span class="gold">' + esc(a.set) + '</span> set — all five pieces' +
+      (a.low && a.low <= 6 ? ' (rarity ' + a.low + ')' : '') + '</div></div><ul class="row-list">';
+    for (var p = 0; p < a.pieces.length; p++) {
+      var piece = DB.byId('armor', a.pieces[p]);
+      if (!piece) continue;
+      h += '<li class="row" data-go="#/armor-piece/' + piece.id + '">' + slotImg(armorIcon(piece), '', 'shield') +
+        '<div class="r-main"><div class="r-name">' + esc(piece.name) + '</div>' +
+        '<div class="r-sub">' + piece.skills.map(function (s) { return esc(s.tree) + ' +' + s.pts; }).join(' \u00B7 ') + '</div></div>' +
+        '<div class="r-side small">Def ' + piece.def + '<br>' + slotsDots(piece.slots) + '</div><span class="r-arrow">\u25B6</span></li>';
+    }
+    h += '</ul>';
+  } else {
+    h += '<div class="kv"><div class="k">' + icon(def.icon) + ' ' + esc(def.name) + '</div><div class="v">' + esc(def.text) + '</div></div>';
+  }
+  if (spec.wid) {
+    var w = DB.byId('weapons', spec.wid);
+    if (w) {
+      h += '<div class="hint" style="margin-top:6px">The requisition is legal for the drawn weapon — ' +
+        (chalWeaponHT(w.type) === 'Gunner' ? 'gunner-wearable' : 'blademaster-wearable') + ' pieces only.</div>';
+    }
+  }
+  return h;
+}
+
 /* one shared renderer — both rolls write a compact, persistable spec */
 function chalCardHTML(spec) {
   var m = DB.byId('monsters', spec.mid);
@@ -253,6 +417,7 @@ function chalCardHTML(spec) {
     }
     h += '<div class="section-h" style="margin:12px 0 6px">The Weapon<span class="section-h-line"></span></div>';
     h += chalWeaponHTML(spec) || '<div class="hint">Any weapon you like.</div>';
+    h += chalArmorHTML(spec);
     h += '<div class="kv" style="margin-top:8px"><div class="k">' + icon('pin') + ' Grounds</div><div class="v">' +
       (loc ? esc(loc.name) : 'Anywhere it roams') + '</div></div>';
   }
@@ -326,11 +491,12 @@ function chalSpecRaw(kind, preset, cool) {
   }
   var w = (kind === 'f' && wc) ? chalRollWeapon(wc, rank, m) : null;
   var rules = kind === 'f' ? chalRollRules(m, preset && preset.rcnt !== undefined ? preset.rcnt : 2, cool) : [];
-  var stars = chalDifficulty(m, rank, rules.length);
+  var armor = kind === 'f' ? chalRollArmor(rank, wc) : null;
+  var stars = chalDifficulty(m, rank, rules.length, armor, w);
   return {
     k: kind, mid: m.id, rank: rank, wc: wc, wid: w ? w.id : null,
     loc: (m.hab && m.hab.length ? m.hab[0].lid : null),
-    rules: rules, tag: chalPick(CHAL_TAGS), stars: stars, z: chalReward(stars, rank)
+    rules: rules, armor: armor, tag: chalPick(CHAL_TAGS), stars: stars, z: chalReward(stars, rank)
   };
 }
 
@@ -366,7 +532,7 @@ function chalMakeSpec(kind, preset) {
 
 Views.challenge = function (view) {
   view.innerHTML = loading();
-  DB.ensure(['monsters', 'quests', 'locations', 'items', 'weapons']).then(function () {
+  DB.ensure(['monsters', 'quests', 'locations', 'items', 'weapons', 'armor']).then(function () {
     var P = MH.state.chalPreset ||
       (MH.state.chalPreset = { rank: 'auto', wc: 'auto', rcnt: 2, band: 'any', tgt: 'any' });
     if (P.band === undefined) P.band = 'any';
@@ -376,7 +542,7 @@ Views.challenge = function (view) {
     var h = '';
 
     h += '<div class="card"><div class="card-title">' + icon('dice') + 'The Challenge Board</div>' +
-      '<p style="font-size:12.5px;line-height:1.65;color:#d9cbb2">Roll tonight\u2019s hunt from the database itself. The <span class="gold">G-Rank Target</span> deals one of the 81 G-rank species with its boards and carves; the <span class="gold">Full Challenge</span> draws a whole contract — target, rank, a real weapon with its element, grounds and rules — with difficulty and fee worked out from the monster\u2019s real stats.</p></div>';
+      '<p style="font-size:12.5px;line-height:1.65;color:#d9cbb2">Roll tonight\u2019s hunt from the database itself. The <span class="gold">G-Rank Target</span> deals one of the 81 G-rank species with its boards and carves; the <span class="gold">Full Challenge</span> draws a whole contract — target, rank, a real weapon with its element, an armor requisition, grounds and rules — with difficulty and fee worked out from the monster\u2019s real stats and how badly the gear matches up.</p></div>';
 
     h += '<div class="card"><div class="card-title">' + icon('gear') + 'Presets</div>';
 
@@ -410,7 +576,7 @@ Views.challenge = function (view) {
       '<div style="display:-webkit-flex;display:flex;gap:8px">' +
       '<button class="btn" id="chal-g" style="-webkit-flex:1;flex:1">' + icon('dice') + ' G-RANK TARGET</button>' +
       '<button class="btn gold" id="chal-f" style="-webkit-flex:1;flex:1">' + icon('spark') + ' FULL CHALLENGE</button></div>' +
-      '<div class="hint" style="margin-top:8px">The G-Rank Target always deals from the G pool. Rule pulls cool down between rolls, and Time Attack never lands twice in a row.</div></div>';
+      '<div class="hint" style="margin-top:8px">The G-Rank Target always deals from the G pool. Full challenges also requisition armor — from free choice to full matching sets, low-rank-only gear, ragtag or slotless builds — always legal for the drawn weapon. Rule pulls cool down between rolls, and Time Attack never lands twice in a row.</div></div>';
 
     h += '<div id="chal-out"></div>';
     view.innerHTML = h;

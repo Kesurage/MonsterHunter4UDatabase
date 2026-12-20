@@ -39,7 +39,7 @@ Views.home = function (view) {
     ['monsters', 'Monster Compendium', 'All 106 monsters by class and family', 'claw'],
     ['weapons', 'Weapon Forge', '14 classes with full upgrade trees', 'sword'],
     ['armor', 'Armory', 'Every armor piece with skills and crafting', 'shield'],
-    ['asb', 'Armor Set Register', 'Mix sets, tally skills, save builds', 'anvil'],
+    ['asb', 'Armor Armor Builder', 'Mix sets, tally skills, save builds', 'anvil'],
     ['items', 'Items & Combining', 'Materials, source tracing and recipes', 'bag'],
     ['combining', 'Item Combining Book', 'Every recipe with success rates', 'craft'],
     ['quests', 'Quests', 'Caravan, Guild Hall, Events and Arena by rank', 'scroll'],

@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0 Patch 1
+
+- **Armor Builder** (renamed): the manual build tab is fixed — it was unreachable because the route passed the full hash instead of the manual marker. It now has the full in-game equipment info: a weapon picker (attack, element, affinity, slots), defense and max defense, all five elemental resistances, per-piece and weapon decoration slots, and the live skill tally.
+- **Challenge Board v3**: full challenges now requisition armor — free choice, complete matching sets (the five pieces listed), low-rank-only gear, ragtag (every piece from a different family), uniform rarity, slotless, or no-talisman — always legal for the drawn weapon (gunner weapons get gunner-wearable sets). Difficulty weighs the armor requisition and the weapon matchup; low-rank gear against G-rank targets is deliberately brutal.
+- Stability pass on click handlers.
+
 ## 2.0 Stable v2
 
 - New **Save Monitor**: point the app at your save folder (the 4u-native port's folder, a Checkpoint/JKSM dump, or a Citra/Azahar user folder) and it decrypts hunter slots 1-3, tracking the hunter card, quest progress, the item box, hunting records, awards and the main Palico — live, updating within seconds of an in-game save. Read-only.

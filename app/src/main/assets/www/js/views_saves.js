@@ -285,7 +285,6 @@ Views.saves = function (view) {
       st.slot = parseInt(t.getAttribute('data-slot'), 10);
       MH.save(); render();
     };
-    var dirRow = view.querySelector('.chip-row');
     var dirChips = view.querySelectorAll('[data-dir]');
     for (var dc = 0; dc < dirChips.length; dc++) {
       (function (chip) {

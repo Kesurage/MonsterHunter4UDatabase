@@ -1,8 +1,9 @@
-/* MH4U Database 2.0 — Armor Set Register v2: a real set search (pick the
-   skills, the solver finds the sets) plus the manual mixing table. The
-   search decorates results itself, jewels are assigned per piece, and
-   relic-only (unobtainable) jewels are filtered out of the search by
-   default — only craftable decorations are used. */
+/* MH4U Database 3.0 — Armor Builder: a real set search (pick the skills,
+   the solver finds the sets) plus a manual builder with the in-game
+   equipment info: weapon with its stats, defense and max defense, all five
+   elemental resistances, decoration slots per piece (and on the weapon),
+   and the live skill tally. Relic-only jewels stay filtered out of the
+   search by default — only craftable decorations are used. */
 'use strict';
 
 /* ============================================================ shared */
@@ -13,7 +14,7 @@ var ASB_SLOT_NAME = { head: 'Head', body: 'Body', arms: 'Arms', waist: 'Waist', 
 function asbTabs(active) {
   return '<div class="chip-row" style="margin-bottom:11px">' +
     '<span class="chip' + (active === 'search' ? ' active' : '') + '" data-goto="#/asb" style="-webkit-flex:1;flex:1;text-align:center;padding:10px;font-size:13px">SET SEARCH</span>' +
-    '<span class="chip' + (active === 'manual' ? ' active' : '') + '" data-goto="#/asb/manual" style="-webkit-flex:1;flex:1;text-align:center;padding:10px;font-size:13px">MANUAL REGISTER</span>' +
+    '<span class="chip' + (active === 'manual' ? ' active' : '') + '" data-goto="#/asb/manual" style="-webkit-flex:1;flex:1;text-align:center;padding:10px;font-size:13px">MANUAL BUILD</span>' +
     '</div>';
 }
 
@@ -28,9 +29,9 @@ function asbCraftableDecoIds() {
 /* ============================================================ SET SEARCH */
 
 Views.asb = function (view, params) {
-  if (params && params[0] === 'manual') { Views.asbManual(view); return; }
+  if (params && params[1] === '/manual') { Views.asbManual(view); return; }
   view.innerHTML = loading();
-  all([DB.armor(), DB.load('decorations'), DB.skills(), DB.load('components'), DB.load('quests')]).then(function () {
+  all([DB.armor(), DB.load('decorations'), DB.skills(), DB.load('components')]).then(function () {
     var st = MH.state.asbSearch || (MH.state.asbSearch = {
       s1: '', s2: '', ht: 'Both', gate: 'any', wslots: 0, legal: true,
       talSkill: '', talPts: 0, talSlots: 0
@@ -40,7 +41,7 @@ Views.asb = function (view, params) {
     var h = asbTabs('search');
 
     h += '<div class="card"><div class="card-title">' + icon('anvil') + 'Armor Set Search</div>' +
-      '<p style="font-size:12.5px;line-height:1.65;color:#d9cbb2">Pick the skills you want and the solver combs every armor piece in the game — like the online Armor Set Search, but offline: it chooses the five pieces, adds a talisman if you set one, and slots legal jewels where they fit. Results show exactly which jewel goes on which piece.</p></div>';
+      '<p style="font-size:12.5px;line-height:1.65;color:#d9cbb2">Pick the skills you want and the solver combs every armor piece in the game — like the online Armor Set Search, but offline: it chooses the five pieces, adds a talisman if you set one, and slots legal jewels where they fit. Results show exactly which jewel goes on which piece. Build by hand on the <span class="inline-link" data-goto="#/asb/manual">Manual Build</span> tab.</p></div>';
 
     h += '<div class="card"><div class="card-title">' + icon('spark') + 'Target Skills</div>';
     function skillSelect(id, label, cur) {
@@ -54,18 +55,18 @@ Views.asb = function (view, params) {
     h += skillSelect('as-s2', 'Skill 2 (optional)', st.s2);
 
     h += '<div class="kv" style="margin-bottom:6px"><div class="k">Hunter type</div></div><div class="chip-row" id="as-ht">' +
-      '<span class="chip small' + (st.ht === 'Both' ? ' active' : '') + '" data-ht="Both">BOTH</span>' +
-      '<span class="chip small' + (st.ht === 'Blade' ? ' active' : '') + '" data-ht="Blade">BLADEMASTER</span>' +
-      '<span class="chip small' + (st.ht === 'Gunner' ? ' active' : '') + '" data-ht="Gunner">GUNNER</span></div>';
+      '<span class="chip small' + (st.ht === 'Both' ? ' active' : '') + '" data-v="Both">BOTH</span>' +
+      '<span class="chip small' + (st.ht === 'Blade' ? ' active' : '') + '" data-v="Blade">BLADEMASTER</span>' +
+      '<span class="chip small' + (st.ht === 'Gunner' ? ' active' : '') + '" data-v="Gunner">GUNNER</span></div>';
     h += '<div class="kv" style="margin-bottom:6px"><div class="k">Progress</div></div><div class="chip-row" id="as-gate">' +
-      '<span class="chip small' + (st.gate === 'any' ? ' active' : '') + '" data-gate="any">EVERYTHING</span>' +
-      '<span class="chip small' + (st.gate === 'hr' ? ' active' : '') + '" data-gate="hr">UP TO HIGH RANK</span>' +
-      '<span class="chip small' + (st.gate === 'g' ? ' active' : '') + '" data-gate="g">G-RANK</span></div>';
+      '<span class="chip small' + (st.gate === 'any' ? ' active' : '') + '" data-v="any">EVERYTHING</span>' +
+      '<span class="chip small' + (st.gate === 'hr' ? ' active' : '') + '" data-v="hr">UP TO HIGH RANK</span>' +
+      '<span class="chip small' + (st.gate === 'g' ? ' active' : '') + '" data-v="g">G-RANK</span></div>';
     h += '<div class="kv" style="margin-bottom:6px"><div class="k">Weapon slots</div></div><div class="chip-row" id="as-ws">' +
-      '<span class="chip small' + (st.wslots === 0 ? ' active' : '') + '" data-ws="0">0</span>' +
-      '<span class="chip small' + (st.wslots === 1 ? ' active' : '') + '" data-ws="1">1</span>' +
-      '<span class="chip small' + (st.wslots === 2 ? ' active' : '') + '" data-ws="2">2</span>' +
-      '<span class="chip small' + (st.wslots === 3 ? ' active' : '') + '" data-ws="3">3</span></div>';
+      '<span class="chip small' + (st.wslots === 0 ? ' active' : '') + '" data-v="0">0</span>' +
+      '<span class="chip small' + (st.wslots === 1 ? ' active' : '') + '" data-v="1">1</span>' +
+      '<span class="chip small' + (st.wslots === 2 ? ' active' : '') + '" data-v="2">2</span>' +
+      '<span class="chip small' + (st.wslots === 3 ? ' active' : '') + '" data-v="3">3</span></div>';
     h += '<div class="kv" style="margin-bottom:6px"><div class="k">Talisman</div></div><div style="display:-webkit-flex;display:flex;gap:6px">' +
       '<select id="as-tsk" style="-webkit-flex:2;flex:2;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px"><option value="">— none —</option>' +
       (function () { var o = ''; for (var i = 0; i < trees.length; i++) o += '<option value="' + esc(trees[i].name) + '"' + (trees[i].name === st.talSkill ? ' selected' : '') + '>' + esc(trees[i].name) + '</option>'; return o; })() + '</select>' +
@@ -76,17 +77,15 @@ Views.asb = function (view, params) {
     h += '<div class="hint" style="margin-top:6px">Legal = craftable jewels only. Relic-only jewels (Honed, Cutting, Calm, Avid\u2026 87 in all) exist on Guild Quest relic gear and can never be crafted or removed — they stay excluded unless you flip the filter.</div></div>';
 
     h += '<div class="card"><button class="btn gold" id="as-run" style="width:100%">' + icon('search') + ' SEARCH SETS</button></div>';
-    h += '<div id="as-out"><div class="card"><div class="hint">Pick skill 1 (and optionally skill 2), then SEARCH. Saved pieces stay in the Manual Register tab.</div></div></div>';
+    h += '<div id="as-out"><div class="card"><div class="hint">Pick skill 1 (and optionally skill 2), then SEARCH. Hand-picked builds live on the Manual Build tab.</div></div></div>';
     view.innerHTML = h;
 
     function chipRow(id, key, num) {
       var row = document.getElementById(id);
       row.onclick = function (e) {
         var t = e.target;
-        if (!t.getAttribute || t.getAttribute('data-v') === null && !t.getAttribute('data-ht') && !t.getAttribute('data-gate') && !t.getAttribute('data-ws')) return;
-        var v = t.getAttribute('data-ht') || t.getAttribute('data-gate') || t.getAttribute('data-ws');
-        if (v === null) return;
-        st[key] = num ? parseInt(v, 10) : v;
+        if (!t.getAttribute || t.getAttribute('data-v') === null) return;
+        st[key] = num ? parseInt(t.getAttribute('data-v'), 10) : t.getAttribute('data-v');
         MH.save();
         var cs = row.querySelectorAll('.chip');
         for (var i = 0; i < cs.length; i++) cs[i].classList.remove('active');
@@ -121,13 +120,12 @@ Views.asb = function (view, params) {
       var h2 = '<div class="section-h">' + icon('trophy') + res.length + ' Sets Found (' + ms + ' ms)<span class="section-h-line"></span></div>';
       for (var i = 0; i < res.length; i++) h2 += asbResultHTML(res[i], i, st);
       out.innerHTML = h2;
-      /* per-result: save to register */
       var saves = out.querySelectorAll('[data-saveres]');
       for (var s = 0; s < saves.length; s++) {
         saves[s].onclick = function () {
           var idx = parseInt(this.getAttribute('data-saveres'), 10);
           asbSaveResult(res[idx]);
-          toast('Set saved to the register');
+          toast('Set saved to the builder');
         };
       }
     };
@@ -160,7 +158,6 @@ function asbJewelPools(skills, legalOnly) {
 /* greedy jewel fill: returns per-location jewel assignment or null if the
    deficit can't be covered */
 function asbFillJewels(deficits, bins, pools) {
-  /* bins: [{label, cap}] — armor pieces, talisman, weapon */
   var free = bins.map(function (b) { return b.cap; });
   var assign = bins.map(function () { return {}; });
   for (var guard = 0; guard < 60; guard++) {
@@ -187,7 +184,7 @@ function asbFillJewels(deficits, bins, pools) {
         if (placed) break;
       }
     }
-    if (!placed) return null;   /* this skill can't be covered */
+    if (!placed) return null;
   }
   for (var d2 in deficits) if (deficits[d2] > 0) return null;
   return { assign: assign };
@@ -199,11 +196,9 @@ function asbSearchSolve(st) {
   if (st.s2) skills.push(st.s2);
   var pools = asbJewelPools(skills, st.legal !== false);
   var armor = DB._vals.armor;
-  var gateMax = st.gate === 'hr' ? 6 : st.gate === 'g' ? 10 : 10;
+  var gateMax = st.gate === 'hr' ? 6 : 10;
   var gateMin = st.gate === 'g' ? 7 : 1;
 
-  /* candidate pieces per slot: filtered by type and progress gate, then the
-     best few by each target skill + the best slot carriers */
   var cands = { Head: [], Body: [], Arms: [], Waist: [], Legs: [] };
   for (var i = 0; i < armor.length; i++) {
     var a = armor[i];
@@ -240,7 +235,6 @@ function asbSearchSolve(st) {
     var parts = [bySkill(cands[slots[sl]], st.s1)];
     if (st.s2) parts.push(bySkill(cands[slots[sl]], st.s2));
     parts.push(bySlots(cands[slots[sl]]));
-    parts.push(bySkill(cands[slots[sl]].slice(0).sort(function (x, y) { return y.def - x.def; }), st.s1).slice(0, 4));
     for (var pp = 0; pp < parts.length; pp++) {
       for (var q = 0; q < parts[pp].length; q++) {
         if (!seen[parts[pp][q].id]) { seen[parts[pp][q].id] = 1; pool.push(parts[pp][q]); }
@@ -250,7 +244,6 @@ function asbSearchSolve(st) {
     lists.push(pool);
   }
 
-  /* beam search over the five slots, ranked by capped target progress */
   var beam = [{ pieces: [], pts: {}, def: 0 }];
   for (var lv = 0; lv < 5; lv++) {
     var next = [];
@@ -258,10 +251,8 @@ function asbSearchSolve(st) {
       for (var c = 0; c < lists[lv].length; c++) {
         var piece = lists[lv][c];
         var pts = {};
-        var ok = true;
         for (var sk = 0; sk < skills.length; sk++) {
-          var base = beam[b].pts[skills[sk]] || 0;
-          pts[skills[sk]] = base + skillPts(piece, skills[sk]);
+          pts[skills[sk]] = (beam[b].pts[skills[sk]] || 0) + skillPts(piece, skills[sk]);
         }
         next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, def: beam[b].def + piece.def });
       }
@@ -276,16 +267,14 @@ function asbSearchSolve(st) {
     beam = next.slice(0, 240);
   }
 
-  /* decorate the best states: armor + talisman + weapon slots, then check */
   var results = [];
   var seenKey = {};
   for (var r = 0; r < beam.length && results.length < 40; r++) {
     var set = beam[r];
     var deficits = {};
-    var talBonus = (st.talSkill && st.talPts) ? st.talPts : 0;
     for (var s3 = 0; s3 < skills.length; s3++) {
       var need = 10 - (set.pts[skills[s3]] || 0);
-      if (st.talSkill === skills[s3]) need -= talBonus;
+      if (st.talSkill === skills[s3]) need -= st.talPts;
       deficits[skills[s3]] = need;
     }
     var anyNeed = false;
@@ -312,16 +301,11 @@ function asbResultHTML(res, idx, st) {
   var h = '<div class="card"><div class="card-title">' + icon('shield') + 'Set ' + (idx + 1) +
     ' <span class="badge hr">Def ' + res.def + '</span></div>';
 
-  /* pieces with their per-piece jewels (and weapon/talisman lines) */
   var decoNames = {};
   for (var b = 0; b < res.fill.assign.length; b++) {
     var bin = res.fill.assign[b];
-    for (var id in bin) {
-      decoNames[id] = (decoNames[id] || 0) + bin[id];
-    }
+    for (var id in bin) decoNames[id] = (decoNames[id] || 0) + bin[id];
   }
-  var totalJewels = 0;
-  for (var d in decoNames) totalJewels += decoNames[d];
 
   for (var p = 0; p < res.pieces.length; p++) {
     var piece = res.pieces[p];
@@ -339,26 +323,21 @@ function asbResultHTML(res, idx, st) {
       '<div class="r-sub">' + piece.skills.map(function (s) { return esc(s.tree) + ' +' + s.pts; }).join(' \u00B7 ') + ' \u00B7 ' + slotsDots(piece.slots || 0) + '</div>' +
       jewelLine + '</div><div class="r-side small">R' + piece.rar + '</div></div>';
   }
-  /* talisman + weapon jewels */
-  var extra = '';
   if (res.fill.assign.length === 7) {
-    var tj = res.fill.assign[5], wj = res.fill.assign[6];
-    if (st.talSkill) extra += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' +' + st.talPts + ' \u00B7 ' + st.talSlots + ' slots</div></div>';
+    var wj = res.fill.assign[6];
     var wnames = [];
     for (var wid in wj) { var wd = DB.byId('decorations', parseInt(wid, 10)); wnames.push((wd ? wd.name : '?') + ' \u00D7' + wj[wid]); }
-    if (wnames.length) extra += '<div class="kv"><div class="k">Weapon jewels</div><div class="v">' + wnames.join(', ') + '</div></div>';
-  } else if (res.fill.assign.length === 6) {
-    if (st.talSkill) extra += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' +' + st.talPts + ' \u00B7 ' + st.talSlots + ' slots</div></div>';
+    if (st.talSkill) h += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' +' + st.talPts + ' \u00B7 ' + st.talSlots + ' slots</div></div>';
+    if (wnames.length) h += '<div class="kv"><div class="k">Weapon jewels</div><div class="v">' + wnames.join(', ') + '</div></div>';
+  } else if (st.talSkill) {
+    h += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' +' + st.talPts + ' \u00B7 ' + st.talSlots + ' slots</div></div>';
   }
-  h += extra;
 
-  /* target skill activation line */
   var totals = {};
   for (var s = 0; s < res.skills.length; s++) {
     var t = res.pts[res.skills[s]] || 0;
     if (st.talSkill === res.skills[s]) t += st.talPts;
     var jewelPts = 0;
-    var pool = (DB._vals.decorations || []);
     for (var did in decoNames) {
       var dd = DB.byId('decorations', parseInt(did, 10));
       if (!dd) continue;
@@ -369,23 +348,21 @@ function asbResultHTML(res, idx, st) {
   var act = [];
   for (var tn in totals) act.push(esc(tn) + ' <span class="gold">' + totals[tn] + ' pts</span>');
   h += '<div class="kv" style="margin-top:8px"><div class="k">Activated</div><div class="v">' + act.join(' \u00B7 ') + '</div></div>';
-  h += '<button class="btn" data-saveres="' + idx + '" style="width:100%;margin-top:10px">' + icon('star') + ' SAVE TO REGISTER</button></div>';
+  h += '<button class="btn" data-saveres="' + idx + '" style="width:100%;margin-top:10px">' + icon('star') + ' SAVE TO BUILDER</button></div>';
   return h;
 }
 
-/* save a search result into the manual register's storage */
+/* save a search result into the manual builder's storage */
 function asbSaveResult(res) {
-  var data = { head: null, body: null, arms: null, waist: null, legs: null, tal: null, talSkill: null, talPts: 0, talSlots: 0, decos: {} };
+  var data = { head: null, body: null, arms: null, waist: null, legs: null, weapon: null, tal: null, talSkill: null, talPts: 0, talSlots: 0, decos: {} };
   for (var p = 0; p < res.pieces.length; p++) {
-    var key = res.pieces[p].slot.toLowerCase();
-    data[key] = res.pieces[p];
+    data[res.pieces[p].slot.toLowerCase()] = res.pieces[p];
   }
   if (res.tal && res.tal.talSkill) {
     data.talSkill = res.tal.talSkill;
     data.talPts = res.tal.talPts;
     data.talSlots = res.tal.talSlots;
   }
-  /* flatten jewels back into the manual register's decos map (slot order) */
   var dk = 0;
   for (var b = 0; b < res.pieces.length && b < res.fill.assign.length; b++) {
     var slotKey = res.pieces[b].slot.toLowerCase();
@@ -404,12 +381,28 @@ function asbSaveResult(res) {
   MH.save();
 }
 
-/* ============================================================ MANUAL */
+/* ============================================================ MANUAL BUILD */
+
+/* the in-game equipment info row: attack, element, affinity, slots */
+function asbWeaponLine(w) {
+  if (!w) return '';
+  var sub = [];
+  if (w.el) sub.push(w.el + (w.elatk ? ' <span class="gold">' + w.elatk + '</span>' : ''));
+  else if (w.awk) sub.push(w.awk + (w.awkat ? ' <span class="gold">' + w.awkat + '</span>' : ''));
+  sub.push((w.aff > 0 ? '+' : '') + (w.aff || 0) + '% aff');
+  sub.push(slotsDots(w.slots || 0));
+  return '<div class="row" data-go="#/weapon/' + w.id + '">' +
+    slotImg(weaponIcon(w), '', 'sword') +
+    '<div class="r-main"><div class="r-name">' + esc(w.name) + '</div>' +
+    '<div class="r-sub">Atk ' + w.atk + ' &middot; ' + sub.join(' &middot; ') + '</div></div>' +
+    '<div class="r-side small">' + esc(w.type) + '</div><span class="r-arrow">\u25B6</span></div>';
+}
 
 Views.asbManual = function (view) {
   view.innerHTML = loading();
-  all([DB.armor(), DB.load('decorations'), DB.skills()]).then(function () {
-    var st = MH.state.asb || (MH.state.asb = { head: null, body: null, arms: null, waist: null, legs: null, tal: null, talSkill: null, talPts: 0, talSlots: 0, decos: {} });
+  all([DB.armor(), DB.load('decorations'), DB.skills(), DB.load('weapons')]).then(function () {
+    var st = MH.state.asb || (MH.state.asb = { head: null, body: null, arms: null, waist: null, legs: null, weapon: null, tal: null, talSkill: null, talPts: 0, talSlots: 0, decos: {} });
+    if (!st.decos) st.decos = {};
 
     function pickArmor(slot, current, cb) {
       var pieces = DB._vals.armor.slice(0).sort(function (a, b) {
@@ -460,6 +453,39 @@ Views.asbManual = function (view) {
       });
     }
 
+    function pickWeapon(cb) {
+      var weapons = DB._vals.weapons.filter(function (w) { return w.final; });
+      weapons.sort(function (a, b) { return a.type < b.type ? -1 : a.type > b.type ? 1 : a.rar - b.rar; });
+      MH.openModal('Choose a Weapon', function (box, close) {
+        box.innerHTML = '<div class="searchbar">' + icon('search') + '<input id="pw-search" placeholder="Search weapons…"></div><div id="pw-list"></div>';
+        function render(q) {
+          var h = '<ul class="row-list"><li class="row" data-clear="1">' + slotImg(null, '', 'x') + '<div class="r-main"><div class="r-name">Remove weapon</div></div></li>';
+          for (var i = 0; i < weapons.length; i++) {
+            var w = weapons[i];
+            if (q && w.name.toLowerCase().indexOf(q) === -1) continue;
+            h += '<li class="row" data-wid="' + w.id + '"><div class="r-ic"><img loading="lazy" decoding="async" src="' + weaponIcon(w) + '"></div>' +
+              '<div class="r-main"><div class="r-name">' + esc(w.name) + '</div>' +
+              '<div class="r-sub">' + esc(w.type) + ' \u00B7 Atk ' + w.atk +
+              (w.el ? ' \u00B7 ' + esc(w.el) : '') + (w.awk ? ' \u00B7 ' + esc(w.awk) : '') +
+              ' \u00B7 ' + (w.aff > 0 ? '+' : '') + (w.aff || 0) + '%</div></div>' +
+              '<div class="r-side">' + slotsDots(w.slots || 0) + '<br><span class="muted small">R' + w.rar + '</span></div></li>';
+          }
+          h += '</ul>';
+          box.querySelector('#pw-list').innerHTML = h;
+          var rows = box.querySelectorAll('.row');
+          for (var r = 0; r < rows.length; r++) {
+            rows[r].onclick = function () {
+              if (this.getAttribute('data-clear')) { cb(null); close(); return; }
+              cb(DB.byId('weapons', parseInt(this.getAttribute('data-wid'), 10)));
+              close();
+            };
+          }
+        }
+        box.querySelector('#pw-search').oninput = debounce(function () { render(this.value.trim().toLowerCase()); });
+        render('');
+      });
+    }
+
     function pickDeco(maxSlots, cb) {
       var decos = DB._vals.decorations;
       MH.openModal('Slot a Decoration', function (box, close) {
@@ -470,7 +496,8 @@ Views.asbManual = function (view) {
             var d = decos[i];
             if (d.slots > maxSlots) continue;
             if (q && d.name.toLowerCase().indexOf(q) === -1) continue;
-            var icn = (DB.byId('items', d.id) && DB.byId('items', d.id).icon) ? DB.byId('items', d.id).icon : 'Jewel-Purple.png';
+            var it = DB.byId('items', d.id);
+            var icn = (it && it.icon) ? it.icon : 'Jewel-Purple.png';
             h += '<li class="row" data-did="' + d.id + '"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_items/' + icn + '"></div>' +
               '<div class="r-main"><div class="r-name">' + esc(d.name) + '</div>' +
               '<div class="r-sub">' + d.skills.map(function (s) { return s.tree + ' +' + s.pts; }).join(' &middot; ') + '</div></div>' +
@@ -493,15 +520,20 @@ Views.asbManual = function (view) {
       });
     }
 
+    /* the game's equipment info: def, max def, resistances, skills */
     function tally(source) {
       var s = source || st;
       var totals = {};
-      var def = 0, pieceCount = 0;
+      var def = 0, mdef = 0, pieceCount = 0;
+      var res = { fire: 0, water: 0, thu: 0, ice: 0, dra: 0 };
       for (var k in ASB_SLOT_NAME) {
         var a = s[k];
         if (!a) continue;
         pieceCount++;
-        def += a.def;
+        def += a.def || 0;
+        mdef += a.mdef || a.def || 0;
+        res.fire += a.fire || 0; res.water += a.water || 0; res.thu += a.thu || 0;
+        res.ice += a.ice || 0; res.dra += a.dra || 0;
         for (var x = 0; x < a.skills.length; x++) totals[a.skills[x].tree] = (totals[a.skills[x].tree] || 0) + a.skills[x].pts;
       }
       for (var dk in s.decos) {
@@ -510,7 +542,8 @@ Views.asbManual = function (view) {
         for (var ds = 0; ds < d.skills.length; ds++) totals[d.skills[ds].tree] = (totals[d.skills[ds].tree] || 0) + d.skills[ds].pts;
       }
       if (s.talSkill) totals[s.talSkill] = (totals[s.talSkill] || 0) + (s.talPts || 0);
-      return { totals: totals, def: def, count: pieceCount };
+      var w = s.weapon ? DB.byId('weapons', s.weapon) : null;
+      return { totals: totals, def: def, mdef: mdef, res: res, count: pieceCount, weapon: w };
     }
 
     function activatedSkills(t) {
@@ -526,10 +559,22 @@ Views.asbManual = function (view) {
       return out;
     }
 
+    function resChip(key, val) {
+      var cls = val > 0 ? 'gold' : (val < 0 ? 'badge urgent' : 'muted');
+      var lab = { fire: 'Fire', water: 'Water', thu: 'Thunder', ice: 'Ice', dra: 'Dragon' }[key];
+      return '<span class="chip small" style="cursor:default">' + lab + ' <span class="' + cls + '">' + (val > 0 ? '+' : '') + val + '</span></span>';
+    }
+
     function render() {
       var t = tally();
       var h = asbTabs('manual');
-      h += '<div class="card"><div class="card-title">' + icon('anvil') + 'Equipped Pieces</div><div class="asb-slots">';
+
+      /* weapon first — the game shows the whole loadout together */
+      h += '<div class="card"><div class="card-title">' + icon('sword') + 'Weapon</div>';
+      if (t.weapon) h += asbWeaponLine(t.weapon);
+      h += '<button class="asb-pick" id="asb-weapon" style="width:100%">' + icon('plus') + ' ' + (t.weapon ? 'Change weapon' : 'Choose weapon') + '</button></div>';
+
+      h += '<div class="card"><div class="card-title">' + icon('anvil') + 'Armor Pieces</div><div class="asb-slots">';
       for (var i = 0; i < ASB_SLOTS.length; i++) {
         var key = ASB_SLOTS[i][0], label = ASB_SLOTS[i][1];
         var a = st[key];
@@ -546,10 +591,16 @@ Views.asbManual = function (view) {
         '<button class="asb-pick" id="asb-tal">' + (st.talSkill ? st.talSkill + ' +' + st.talPts + ' &middot; ' + st.talSlots + ' slots' : icon('plus') + ' Add talisman (manual)') + '</button></div>';
       h += '</div></div>';
 
-      h += '<div class="card"><div class="card-title">' + icon('shield') + 'Totals</div>' +
+      /* equipment info: defense, max defense, resistances — like the game */
+      h += '<div class="card"><div class="card-title">' + icon('shield') + 'Equipment Info</div>' +
         '<div class="statline"><div class="stat"><div class="s-v">' + t.def + '</div><div class="s-l">Defense</div></div>' +
-        '<div class="stat"><div class="s-v">' + t.count + '/5</div><div class="s-l">Pieces</div></div></div>';
+        '<div class="stat"><div class="s-v">' + t.mdef + '</div><div class="s-l">Max Def</div></div>' +
+        '<div class="stat"><div class="s-v">' + t.count + '/5</div><div class="s-l">Pieces</div></div></div>' +
+        '<div class="chip-row" style="margin-top:10px">' +
+        resChip('fire', t.res.fire) + resChip('water', t.res.water) + resChip('thu', t.res.thu) +
+        resChip('ice', t.res.ice) + resChip('dra', t.res.dra) + '</div></div>';
 
+      /* skill tally */
       var trees = DB._vals.skills;
       var treeByName = {};
       for (var tr = 0; tr < trees.length; tr++) treeByName[trees[tr].name] = trees[tr];
@@ -576,14 +627,14 @@ Views.asbManual = function (view) {
       h += '</div>';
 
       h += '<div class="card"><div class="card-title">' + icon('gear') + 'Slot Decorations</div>' +
-        '<div class="hint" style="margin-bottom:8px">Choose a piece above, then its decoration slots appear here.</div><div id="asb-decos" class="chip-row"></div></div>';
+        '<div class="hint" style="margin-bottom:8px">Every equipped piece — and the weapon — keeps its own jewels here.</div><div id="asb-decos" class="chip-row"></div></div>';
 
-      h += '<div class="card"><div class="card-title">' + icon('star') + 'Save To Register</div>' +
-        '<div style="display:-webkit-flex;display:flex"><input id="asb-name" placeholder="Set name" style="-webkit-flex:1;flex:1;padding:9px 12px;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;outline:none;font-family:Verdana,Tahoma,Arial,sans-serif">' +
+      h += '<div class="card"><div class="card-title">' + icon('star') + 'Save Build</div>' +
+        '<div style="display:-webkit-flex;display:flex"><input id="asb-name" placeholder="Build name" style="-webkit-flex:1;flex:1;padding:9px 12px;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;outline:none;font-family:Verdana,Tahoma,Arial,sans-serif">' +
         '<button class="btn" id="asb-save" style="border-radius:2px 0 0 2px">SAVE</button></div></div>';
 
       var sets = MH.state.asbSets || [];
-      h += '<div class="section-h">' + icon('book') + 'Set Register (' + sets.length + ')<span class="section-h-line"></span></div>';
+      h += '<div class="section-h">' + icon('book') + 'Saved Builds (' + sets.length + ')<span class="section-h-line"></span></div>';
       if (sets.length) {
         h += '<ul class="row-list">';
         for (var ss = 0; ss < sets.length; ss++) {
@@ -592,9 +643,9 @@ Views.asbManual = function (view) {
             '<span class="r-arrow">\u25B6</span>' +
             '<button class="fav-btn" data-delset="' + ss + '">' + icon('x') + '</button></li>';
         }
-        h += '</ul><div class="hint" style="margin-top:6px">Tap a set to view or load it.</div>';
+        h += '</ul><div class="hint" style="margin-top:6px">Tap a build to view or load it.</div>';
       } else {
-        h += '<div class="card"><div class="hint">No sets saved yet — build one here or save one from the Set Search.</div></div>';
+        h += '<div class="card"><div class="hint">No builds saved yet — build one here or save one from the Set Search.</div></div>';
       }
 
       view.innerHTML = h;
@@ -612,6 +663,14 @@ Views.asbManual = function (view) {
           });
         };
       }
+
+      document.getElementById('asb-weapon').onclick = function () {
+        pickWeapon(function (w) {
+          st.weapon = w ? w.id : null;
+          if (!w && st.decos.weapon) delete st.decos.weapon;
+          MH.save(); render();
+        });
+      };
 
       document.getElementById('asb-tal').onclick = function () {
         MH.openModal('Talisman', function (box, close) {
@@ -634,56 +693,55 @@ Views.asbManual = function (view) {
         });
       };
 
-      /* decoration slots per equipped piece */
+      /* decoration slots per equipped piece + weapon, jewels kept apart */
       var decoBox = document.getElementById('asb-decos');
       var dhtml = '';
-      for (var dk = 0; dk < ASB_SLOTS.length; dk++) {
-        var kk = ASB_SLOTS[dk][0];
-        if (!st[kk] || !st[kk].slots) continue;
-        var maxS = st[kk].slots;
-        for (var sj = 0; sj < maxS; sj++) {
-          var decoKey = kk + '_' + sj;
+      var groups = [];
+      for (var g = 0; g < ASB_SLOTS.length; g++) groups.push({ key: ASB_SLOTS[g][0], label: ASB_SLOTS[g][1], cap: st[ASB_SLOTS[g][0]] ? (st[ASB_SLOTS[g][0]].slots || 0) : 0 });
+      if (t.weapon) groups.push({ key: 'weapon', label: t.weapon.type + ' (weapon)', cap: t.weapon.slots || 0 });
+      for (var gi = 0; gi < groups.length; gi++) {
+        var G = groups[gi];
+        if (!G.cap) continue;
+        var used = 0;
+        for (var sj = 0; sj < G.cap; sj++) {
+          var decoKey = G.key + '_' + sj;
           var placed = st.decos[decoKey];
           if (placed) {
-            dhtml += '<span class="chip small active" data-deco="' + kk + ':' + sj + '">' + esc(placed.name) + '</span>';
-          } else {
-            var used = 0;
-            for (var ux = 0; ux < sj; ux++) {
-              var pd = st.decos[kk + '_' + ux];
-              if (pd) used += pd.slots || 1;
-            }
-            if (maxS - used >= 1) {
-              dhtml += '<span class="chip small" data-deco="' + kk + ':' + sj + '">' + ASB_SLOTS[dk][1] + ' +' + (sj + 1) + ' ' + icon('plus') + '</span>';
-            }
+            dhtml += '<span class="chip small active" data-deco="' + G.key + ':' + sj + '">' + esc(placed.name) + '</span>';
+            used += placed.slots || 1;
+          } else if (G.cap - used >= 1) {
+            dhtml += '<span class="chip small" data-deco="' + G.key + ':' + sj + '">' + esc(G.label) + ' +' + (sj + 1) + ' ' + icon('plus') + '</span>';
           }
         }
       }
-      decoBox.innerHTML = dhtml || '<span class="hint">Equip pieces with slots first.</span>';
+      decoBox.innerHTML = dhtml || '<span class="hint">Equip pieces with slots (or a slotted weapon) first.</span>';
       decoBox.onclick = function (e) {
-        var t = e.target;
-        while (t && t !== decoBox && !(t.getAttribute && t.getAttribute('data-deco'))) t = t.parentNode;
-        if (!t.getAttribute || !t.getAttribute('data-deco')) return;
-        var parts = t.getAttribute('data-deco').split(':');
+        var t2 = e.target;
+        while (t2 && t2 !== decoBox && !(t2.getAttribute && t2.getAttribute('data-deco'))) t2 = t2.parentNode;
+        if (!t2 || !t2.getAttribute || !t2.getAttribute('data-deco')) return;
+        var parts = t2.getAttribute('data-deco').split(':');
         var key = parts[0], sj2 = parseInt(parts[1], 10);
+        var cap = 0;
+        if (key === 'weapon') cap = t.weapon ? (t.weapon.slots || 0) : 0;
+        else cap = st[key] ? (st[key].slots || 0) : 0;
         var used = 0;
         for (var ux = 0; ux < sj2; ux++) {
           var pd = st.decos[key + '_' + ux];
           if (pd) used += pd.slots || 1;
         }
-        var maxCap = (st[key] && st[key].slots ? st[key].slots : 0) - used;
-        pickDeco(maxCap, function (d) {
+        pickDeco(Math.max(0, cap - used), function (d) {
           if (d) st.decos[key + '_' + sj2] = d; else delete st.decos[key + '_' + sj2];
           MH.save(); render();
         });
       };
 
       document.getElementById('asb-save').onclick = function () {
-        var name = document.getElementById('asb-name').value.trim() || 'Unnamed set';
+        var name = document.getElementById('asb-name').value.trim() || 'Unnamed build';
         var t2 = tally();
         MH.state.asbSets = MH.state.asbSets || [];
         MH.state.asbSets.push({ name: name, def: t2.def, skills: activatedSkills(t2).join(', ') || '—', data: JSON.parse(JSON.stringify(st)) });
         MH.save();
-        toast('Set saved to register');
+        toast('Build saved');
         render();
       };
 
@@ -702,14 +760,20 @@ Views.asbManual = function (view) {
           if (!saved) return;
           var data = saved.data;
           var t3 = tally(data);
-          MH.openModal('Set: ' + saved.name, function (box, close) {
+          MH.openModal('Build: ' + saved.name, function (box, close) {
             var h = '<div class="tbl-wrap"><table class="tbl"><tr><th>Slot</th><th>Piece</th><th class="num">Def</th></tr>';
             for (var i = 0; i < ASB_SLOTS.length; i++) {
               var a = data[ASB_SLOTS[i][0]];
               h += '<tr><td>' + ASB_SLOTS[i][1] + '</td><td>' + (a ? esc(a.name) : '<span class="muted">—</span>') + '</td><td class="num">' + (a ? a.def : '—') + '</td></tr>';
             }
+            var sw = data.weapon ? DB.byId('weapons', data.weapon) : null;
+            h += '<tr><td>Weapon</td><td>' + (sw ? esc(sw.name) : '<span class="muted">—</span>') + '</td><td class="num">' + (sw ? sw.atk : '—') + '</td></tr>';
             h += '<tr><td>Talisman</td><td>' + (data.talSkill ? esc(data.talSkill) + ' +' + data.talPts : '<span class="muted">—</span>') + '</td><td class="num">—</td></tr>';
             h += '</table></div>';
+            h += '<div class="card-title" style="margin-top:10px">Equipment Info</div>' +
+              '<div class="kv"><div class="k">Defense</div><div class="v">' + t3.def + ' (max ' + t3.mdef + ')</div></div>' +
+              '<div class="kv"><div class="k">Resistances</div><div class="v small">Fire ' + t3.res.fire + ' \u00B7 Water ' + t3.res.water +
+              ' \u00B7 Thunder ' + t3.res.thu + ' \u00B7 Ice ' + t3.res.ice + ' \u00B7 Dragon ' + t3.res.dra + '</div></div>';
             h += '<div class="card-title" style="margin-top:10px">Activated Skills</div>';
             var acts = activatedSkills(t3);
             if (acts.length) {
