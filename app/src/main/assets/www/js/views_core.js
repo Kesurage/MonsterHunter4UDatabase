@@ -1,4 +1,4 @@
-/* MH4U Database 2.0 — core views: home, more, settings, favorites */
+/* MH4U Database 3.0 — core views: home, more, settings, favorites */
 'use strict';
 
 var Views = {};
@@ -9,7 +9,7 @@ function menuList(title, items) {
   for (var i = 0; i < items.length; i++) {
     var it = items[i];
     h += '<div class="menu-item" data-go="#/' + it[0] + '">' +
-      slotImg(null, '', it[3] || 'claw') +
+      slotImg(it[4] || null, '', it[3] || 'claw') +
       '<div class="m-main"><div class="m-name">' + esc(it[1]) + '</div>' +
       '<div class="m-sub">' + esc(it[2]) + '</div></div>' +
       '<span class="r-arrow">\u25B6</span></div>';
@@ -35,24 +35,24 @@ Views.home = function (view) {
 
   /* Main menu — organized like the game's own menus */
   h += menuList('Hunter\u2019s Tools', [
-    ['challenge', 'Challenge Board', 'G-rank rolls and randomized hunt contracts', 'dice'],
-    ['monsters', 'Monster Compendium', 'All 106 monsters by class and family', 'claw'],
-    ['weapons', 'Weapon Forge', '14 classes with full upgrade trees', 'sword'],
-    ['armor', 'Armory', 'Every armor piece with skills and crafting', 'shield'],
-    ['asb', 'Armor Armor Builder', 'Mix sets, tally skills, save builds', 'anvil'],
-    ['items', 'Items & Combining', 'Materials, source tracing and recipes', 'bag'],
-    ['combining', 'Item Combining Book', 'Every recipe with success rates', 'craft'],
-    ['quests', 'Quests', 'Caravan, Guild Hall, Events and Arena by rank', 'scroll'],
-    ['saves', 'Save Monitor', 'Track your real save: progress, box and records', 'book']
+    ['challenge', 'Challenge Board', 'G-rank rolls and randomized hunt contracts', 'dice', 'icons_items/Ticket-Red.png'],
+    ['monsters', 'Monster Compendium', 'All 106 monsters by class and family', 'claw', 'icons_monster/MH4U-Rathalos_Icon.png'],
+    ['weapons', 'Weapon Forge', '14 classes with full upgrade trees', 'sword', 'icons_weapons/icons_great_sword/great_sword9.png'],
+    ['armor', 'Armory', 'Every armor piece with skills and crafting', 'shield', 'icons_armor/icons_head/head9.png'],
+    ['asb', 'Armor Builder', 'Search sets, mix pieces, tally skills, save builds', 'anvil', 'icons_armor/icons_body/body9.png'],
+    ['items', 'Items & Combining', 'Materials, source tracing and recipes', 'bag', 'icons_items/Liquid-Green.png'],
+    ['combining', 'Item Combining Book', 'Every recipe with success rates', 'craft', 'icons_items/Book-Blue.png'],
+    ['quests', 'Quests', 'Caravan, Guild Hall, Events and Arena by rank', 'scroll', 'icons_items/Ticket-Gold.png'],
+    ['saves', 'Save Monitor', 'Track your real save: progress, box and records', 'book', 'icons_items/Book-White.png']
   ]);
 
   h += menuList('World', [
-    ['locations', 'Locations', 'Maps, gathering spots and habitats', 'pin'],
-    ['skills', 'Skills', 'Skill trees with armor and jewel sources', 'spark'],
-    ['kitchen', 'Felyne Kitchen', 'Food combos and ingredient unlocks', 'pot'],
-    ['horns', 'Horn Songbook', 'All hunting horn melodies', 'horn'],
-    ['wyporium', 'Wyporium', 'Trade resources with unlock quests', 'swap'],
-    ['veggie', 'Veggie Elder', 'Trades by location', 'carrot']
+    ['locations', 'Locations', 'Maps, gathering spots and habitats', 'pin', 'icons_items/Map-Icon-White.png'],
+    ['skills', 'Skills', 'Skill trees with armor and jewel sources', 'spark', 'icons_items/Jewel-Red.png'],
+    ['kitchen', 'Felyne Kitchen', 'Food combos and ingredient unlocks', 'pot', 'icons_monster/MH4U-Felyne_Icon.png'],
+    ['horns', 'Horn Songbook', 'All hunting horn melodies', 'horn', 'icons_weapons/icons_hunting_horn/hunting_horn9.png'],
+    ['wyporium', 'Wyporium', 'Trade resources with unlock quests', 'swap', 'icons_items/Charm-Stone-Red.png'],
+    ['veggie', 'Veggie Elder', 'Trades by location', 'carrot', 'icons_items/Sac-Red.png']
   ]);
 
   view.innerHTML = h;
@@ -77,7 +77,7 @@ Views.more = function (view) {
     ['settings', 'Settings & About', 'Themes, animations, data reset', 'gear']
   ]);
   h += '<div class="card"><div class="card-title">' + icon('info') + 'About</div>' +
-    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 (Stable v1) is an offline companion app for Monster Hunter 4 Ultimate — the community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
+    '<p class="muted" style="font-size:12.5px">MH4U Database 3.0 is an offline companion app for Monster Hunter 4 Ultimate — the community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Game data compiled by the community and originally sourced from <span class="gold">Kiranico</span>. Monster Hunter is a trademark of Capcom. This is a fan-made, non-commercial reference tool under the MIT license.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Source code: <span class="gold">github.com/Kesurage/MonsterHunter4UDatabase</span></p></div>';
   view.innerHTML = h;
@@ -124,7 +124,7 @@ Views.settings = function (view) {
     '<div style="margin-top:10px"><button class="btn ghost small" id="reset-all">Clear favorites, saved sets & kinsect plan</button></div></div>';
 
   h += '<div class="card"><div class="card-title">' + icon('info') + 'About</div>' +
-    '<p class="muted" style="font-size:12.5px">MH4U Database 2.0 (Stable v1) is an offline companion app for Monster Hunter 4 Ultimate — the community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
+    '<p class="muted" style="font-size:12.5px">MH4U Database 3.0 is an offline companion app for Monster Hunter 4 Ultimate — the community remake of the app originally created by <span class="gold">kamegami13 (DavianCorp)</span>.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Game data compiled by the community and originally sourced from <span class="gold">Kiranico</span>. Monster Hunter is a trademark of Capcom. This is a fan-made, non-commercial reference tool under the MIT license.</p>' +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">Source code: <span class="gold">github.com/Kesurage/MonsterHunter4UDatabase</span></p></div>';
 

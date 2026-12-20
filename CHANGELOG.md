@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0 Patch 2
+
+- **Icons**: every section on Home now uses real in-game MH4U art — the Rathalos icon for the Monster Compendium and the app title, weapon and armor icons straight from the forge for Weapon Forge / Armory / Armor Builder, the game's own ticket, book, jewel, potion, map and charm icons for Quests, the Combining Book, Skills, Items, Locations and the Wyporium, and the Felyne icon for the kitchen. The Android launcher icon is now the Rathalos emblem on a gold-bordered plaque, and loading screens wear it too.
+- **Save Monitor, rebuilt for accuracy**: item names are translated through the game's real item enum (the old box displayed wrong items — ids never matched), hunting records follow the 83-entry in-game monster book order, and equipped gear now reads the actual seven equipment structures — weapon, five armor pieces and the talisman with its real skills. New: the item pouch, weapon usage per class, Palico first stringers, guild quest levels, rank tier (LR/HR/G), playtime, zenny, caravan points and HR points, all from the documented offsets (svanheulen's MH4U user1 format + mh4edit).
+- **Armor Builder — Build Review**: every manual build is now checked like a real loadout. Illegal builds are tagged BUILD NOT VIABLE with each issue listed: gunner armor on a blademaster weapon (and vice versa), mixed gender-locked pieces, jewels that don't fit their piece, impossible talismans (real charm tables trade points against slots). Warnings cover single-gender sets, negative skills that fire, thin defense for the weapon's rank and unfinished builds.
+- **Armor Builder — decorations by piece**: jewels are grouped under the piece they're set in — piece name, icon and slot dots first, then that piece's jewels and empty slots; the weapon and the talisman get their own groups, and talisman slots can now hold jewels too.
+- Version text updated to 3.0 throughout; stability pass on the Save Monitor rendering.
+
+
 ## 3.0 Patch 1
 
 - **Armor Builder** (renamed): the manual build tab is fixed — it was unreachable because the route passed the full hash instead of the manual marker. It now has the full in-game equipment info: a weapon picker (attack, element, affinity, slots), defense and max defense, all five elemental resistances, per-piece and weapon decoration slots, and the live skill tally.

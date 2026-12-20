@@ -1,14 +1,18 @@
-/* MH4U Database 2.0 — Save Monitor: point the app at your real save folder
+/* MH4U Database 3.0 — Save Monitor: point the app at your real save folder
    (the 4u-native port's folder, a Checkpoint/JKSM dump, or a Citra/Azahar
-   user folder) and it decrypts user1..3 and tracks hunter, quest progress,
-   the item box and hunting records live. READ-ONLY: the app never writes. */
+   user folder) and it decrypts user1..3 and tracks hunter, gear, quest
+   progress, the item box, weapon usage and hunting records live.
+   Field offsets follow svanheulen's MH4U user1 format; save ids are
+   translated to database entries through the community item/equipment
+   enums shipped as data files. READ-ONLY: the app never writes. */
 'use strict';
 
 var MHSave = {
   folder: null,      /* { label, describe } */
   files: null,      /* [{p,s,m}] relative paths under the folder */
   timer: null,
-  dataDirs: null    /* [{ dir, region, slots: {user1:{p,s,m}, ...} }] */
+  dataDirs: null,    /* [{ dir, region, slots: {user1:{p,s,m}, ...} }] */
+  maps: null        /* { items, equip, skills } from the enum data files */
 };
 
 MHSave._onPick = function (ok) { MHSave._pending && MHSave._pending(ok); };
@@ -45,6 +49,44 @@ MHSave._b64 = function (s) {
   var bin = atob(s), u8 = new Uint8Array(bin.length);
   for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   return u8;
+};
+
+/* save enum -> database translation (community item / equipment tables) */
+MHSave.loadMaps = function () {
+  if (MHSave.maps) return Promise.resolve(MHSave.maps);
+  return all([getJSON('data/save_item_map.json'), getJSON('data/save_equip_map.json'), getJSON('data/save_skill_map.json')])
+    .then(function (rs) {
+      MHSave.maps = { items: rs[0], equip: rs[1], skills: rs[2] };
+      return MHSave.maps;
+    });
+};
+
+MHSave.itemName = function (id) {
+  var e = MHSave.maps && MHSave.maps.items[id];
+  if (!e) return null;
+  return { name: e[0], dbId: e[1] || 0 };
+};
+
+/* equipment record -> { kind, cls/slot, name, dbId } or null */
+MHSave.equipInfo = function (e) {
+  if (!e || !MHSave.maps) return null;
+  if (e.t >= 7 && e.t <= 20) {
+    var list = MHSave.maps.equip[e.t];
+    var entry = list && list[e.id] ? list[e.id] : null;
+    return { kind: 'weapon', cls: MH4U.WEAPON_TYPE[e.t], name: entry ? entry[0] : 'Weapon #' + e.id, dbId: entry ? entry[1] || 0 : 0 };
+  }
+  if (e.t >= 1 && e.t <= 5) {
+    var list2 = MHSave.maps.equip[e.t];
+    var entry2 = list2 && list2[e.id] ? list2[e.id] : null;
+    return { kind: 'armor', slot: MH4U.ARMOR_TYPE[e.t], name: entry2 ? entry2[0] : 'Armor #' + e.id, dbId: entry2 ? entry2[1] || 0 : 0 };
+  }
+  return null;
+};
+
+MHSave.skillName = function (id) {
+  if (!MHSave.maps || !MHSave.maps.skills[id]) return null;
+  var nm = MHSave.maps.skills[id];
+  return nm === '<null>' ? null : nm;
 };
 
 /* find save data directories in a listed folder: the 4u-native / Citra /
@@ -137,7 +179,7 @@ Views.saves = function (view) {
       MHSave._bindPick(view);
       return;
     }
-    render();
+    MHSave.loadMaps().then(function () { render(); });
   });
 
   function fmtTime(min) {
@@ -152,6 +194,23 @@ Views.saves = function (view) {
     var raw = MHSave.read(f.p);
     if (!raw) return null;
     return MH4U.decryptUser(raw);
+  }
+
+  /* the large monsters in the game's monster book order — the log index
+     follows this order (83 large species) */
+  var LOG_ORDER = null;
+  function logOrder() {
+    if (LOG_ORDER) return LOG_ORDER;
+    var bosses = (DB._vals.monsters || []).filter(function (m) { return m.cls === 'Boss'; });
+    bosses.sort(function (a, b) { return a.id - b.id; });
+    LOG_ORDER = bosses;
+    return bosses;
+  }
+
+  function hunterTier(hu) {
+    if (hu.quests.gRank > 0) return { t: 'G', label: 'G-RANK HUNTER', cls: 'g' };
+    if (hu.quests.guildHigh > 0) return { t: 'HR', label: 'HIGH RANK', cls: 'hr' };
+    return { t: 'LR', label: 'LOW RANK', cls: 'lr' };
   }
 
   function render() {
@@ -190,9 +249,9 @@ Views.saves = function (view) {
       h += '<div class="card"><div class="hint">Hunter slot ' + st.slot + ' is empty or unreadable — it may be an unused save slot, or not a decrypted MH4U save (raw .sav cartridge dumps are encrypted with console keys and cannot be read).</div></div>';
     } else {
       var hu = MH4U.parseUser(dec.data);
-      var items = DB._vals.items;
       var quests = DB._vals.quests;
       var arena = DB._vals.arena || [];
+      var tier = hunterTier(hu);
 
       /* totals per category from the quest database */
       var totals = { caravanLow: 0, caravanHigh: 0, guildLow: 0, guildHigh: 0, gRank: 0 };
@@ -209,9 +268,9 @@ Views.saves = function (view) {
 
       /* hunter card */
       h += '<div class="card"><div class="row" style="border-bottom:1px solid var(--line)">' +
-        '<div class="slot-ic lg">' + icon('claw') + '</div>' +
-        '<div class="r-main"><div class="r-name" style="font-size:16px">' + esc(hu.name || 'Hunter') + '</div>' +
-        '<div class="r-sub">HR ' + hu.hr + (hu.cardHr && hu.cardHr !== hu.hr ? ' \u00B7 card ' + hu.cardHr : '') + '</div></div></div>' +
+        slotImg('icons_monster/MH4U-Rathalos_Icon.png', 'lg', 'claw') +
+        '<div class="r-main"><div class="r-name" style="font-size:16px">' + esc(hu.name || 'Hunter') + ' <span class="badge ' + tier.cls + '">' + tier.label + '</span></div>' +
+        '<div class="r-sub">HR ' + hu.hr + (hu.cardHr && hu.cardHr !== hu.hr ? ' \u00B7 guild card ' + hu.cardHr : '') + '</div></div></div>' +
         '<div class="statline" style="margin-top:10px">' +
         '<div class="stat"><div class="s-v">' + fmtTime(hu.playMinutes) + '</div><div class="s-l">Play Time</div></div>' +
         '<div class="stat"><div class="s-v">' + hu.funds.toLocaleString() + 'z</div><div class="s-l">Zenny</div></div>' +
@@ -219,42 +278,109 @@ Views.saves = function (view) {
         '<div class="stat"><div class="s-v">' + hu.hrp.toLocaleString() + '</div><div class="s-l">HR Points</div></div></div>' +
         (hu.unity ? '<div class="kv" style="margin-top:8px"><div class="k">Unity</div><div class="v">Lv ' + hu.unity + ' \u00B7 ' + hu.streetpass + ' StreetPass tags</div></div>' : '') +
         (hu.greeting ? '<div class="kv"><div class="k">Greeting</div><div class="v">\u201C' + esc(hu.greeting) + '\u201D</div></div>' : '') +
-        (hu.palico ? '<div class="kv"><div class="k">Main Palico</div><div class="v">' + esc(hu.palico.name) + ' \u00B7 ' + esc(hu.palico.forte) + ' \u00B7 enthusiasm ' + hu.palico.enthusiasm + '</div></div>' : '') +
         '</div>';
+
+      /* equipped gear — the seven 28-byte structures */
+      var eq = hu.equipped;
+      h += '<div class="card"><div class="card-title">' + icon('sword') + 'Equipped Gear</div><ul class="row-list">';
+      var eqKinds = [['weapon', 'Weapon'], ['head', 'Head'], ['body', 'Body'], ['arms', 'Arms'], ['waist', 'Waist'], ['legs', 'Legs'], ['talisman', 'Talisman']];
+      var eqShown = 0;
+      for (var ek = 0; ek < eqKinds.length; ek++) {
+        var key = eqKinds[ek][0], label = eqKinds[ek][1];
+        var rec = eq[key];
+        if (!rec) continue;
+        if (rec.t === 6) {
+          /* talisman: real skills from the skill enum */
+          var s1 = MHSave.skillName(rec.skill1), s2 = MHSave.skillName(rec.skill2);
+          var tl = [];
+          if (s1) tl.push(s1 + ' ' + (rec.amt1 > 0 ? '+' : '') + rec.amt1);
+          if (s2) tl.push(s2 + ' ' + (rec.amt2 > 0 ? '+' : '') + rec.amt2);
+          h += '<li class="row"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_items/Charm-Stone-Red.png"></div>' +
+            '<div class="r-main"><div class="r-name">' + (tl.length ? tl.join(' \u00B7 ') : 'Talisman') + '</div>' +
+            '<div class="r-sub">' + label + ' \u00B7 ' + slotsDots(rec.slots) + '</div></div></li>';
+          eqShown++;
+          continue;
+        }
+        var info = MHSave.equipInfo(rec);
+        if (!info) continue;
+        var go = info.dbId ? (info.kind === 'weapon' ? '#/weapon/' + info.dbId : '#/armor-piece/' + info.dbId) : null;
+        var ic = info.kind === 'weapon'
+          ? 'icons_weapons/icons_' + WEAPON_SLUG[info.cls] + '/' + WEAPON_SLUG[info.cls] + '1.png'
+          : 'icons_armor/icons_' + info.slot.toLowerCase() + '/' + info.slot.toLowerCase() + '1.png';
+        h += '<li class="row"' + (go ? ' data-go="' + go + '"' : '') + '><div class="r-ic"><img loading="lazy" decoding="async" src="' + ic + '"></div>' +
+          '<div class="r-main"><div class="r-name">' + esc(info.name) + '</div>' +
+          '<div class="r-sub">' + esc(info.kind === 'weapon' ? info.cls : label) + ' \u00B7 ' + slotsDots(rec.slots || 0) + '</div></div>' +
+          (go ? '<span class="r-arrow">\u25B6</span>' : '') + '</li>';
+        eqShown++;
+      }
+      h += '</ul>' + (eqShown ? '' : '<div class="hint">No gear equipped on this hunter.</div>') + '</div>';
 
       /* quest progress */
       var totalDone = hu.quests.caravanLow + hu.quests.caravanHigh + hu.quests.guildLow + hu.quests.guildHigh + hu.quests.gRank;
       h += '<div class="card"><div class="card-title">' + icon('scroll') + 'Quest Progress</div>' +
         '<div class="statline" style="margin-bottom:10px">' +
         '<div class="stat"><div class="s-v">' + totalDone + '</div><div class="s-l">Quests Cleared</div></div>' +
-        '<div class="stat"><div class="s-v">' + hu.awards + '</div><div class="s-l">Guild Card Awards</div></div>' +
-        (hu.guildQuestLevels.length ? '<div class="stat"><div class="s-v">' + Math.max.apply(null, hu.guildQuestLevels) + '</div><div class="s-l">Top GQ Level</div></div>' : '') +
+        '<div class="stat"><div class="s-v">' + hu.awards + '</div><div class="s-l">Card Awards</div></div>' +
+        (hu.guildQuestLevels.length ? '<div class="stat"><div class="s-v">' + Math.max.apply(null, hu.guildQuestLevels) + '</div><div class="s-l">Top GQ Lv</div></div>' : '') +
         '<div class="stat"><div class="s-v">' + hu.quests.arena + '/' + arena.length + '</div><div class="s-l">Arena</div></div></div>' +
         bar('Caravan (low)', hu.quests.caravanLow, totals.caravanLow) +
         bar('Caravan (high)', hu.quests.caravanHigh, totals.caravanHigh) +
         bar('Guild Hall (low)', hu.quests.guildLow, totals.guildLow) +
         bar('Guild Hall (high)', hu.quests.guildHigh, totals.guildHigh) +
         bar('G-Rank', hu.quests.gRank, totals.gRank) +
-        '<div class="hint" style="margin-top:6px">Cleared counts come from the guild card. Key-quest availability follows these ranks — the save keeps no per-quest flags in a documented format.</div></div>';
+        (hu.guildQuestLevels.length ? '<div class="hint" style="margin-top:6px">Guild quests registered: ' + hu.guildQuestLevels.length + ' (levels ' + hu.guildQuestLevels.slice(0).sort(function (a, b) { return b - a; }).join(', ') + ').</div>' : '') +
+        '<div class="hint" style="margin-top:6px">Cleared counts come from the guild card counters in the save.</div></div>';
 
-      /* item box */
+      /* weapon usage — which classes this hunter actually plays */
+      if (hu.weaponUse.length) {
+        h += '<div class="card"><div class="card-title">' + icon('sword') + 'Weapon Usage (' + hu.weaponUse.length + ' classes)</div><ul class="row-list">';
+        var maxUse = hu.weaponUse[0].n;
+        for (var wu = 0; wu < hu.weaponUse.length && wu < 7; wu++) {
+          var U = hu.weaponUse[wu];
+          var slug = WEAPON_SLUG[U.cls];
+          h += '<li class="row"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_weapons/icons_' + slug + '/' + slug + '1.png"></div>' +
+            '<div class="r-main"><div class="r-name">' + esc(U.cls) + '</div>' +
+            '<div class="wk-bar"><div class="wk-fill" style="-webkit-transform:scaleX(' + (maxUse ? U.n / maxUse : 0) + ');transform:scaleX(' + (maxUse ? U.n / maxUse : 0) + ');background:var(--gold)"></div></div></div>' +
+            '<div class="r-side">' + U.n + '<br><span class="muted small">hunts</span></div></li>';
+        }
+        h += '</ul><div class="hint" style="margin-top:6px">Hunt counts across caravan, guild hall and arena.</div></div>';
+      }
+
+      /* item box + pouch */
       var boxCount = hu.itemBox.length;
-      h += '<div class="card"><div class="card-title">' + icon('bag') + 'Item Box (' + boxCount + ' kinds)</div>' +
+      h += '<div class="card"><div class="card-title">' + icon('bag') + 'Item Box (' + boxCount + ' kinds / 1400 slots)</div>' +
         '<div class="searchbar">' + icon('search') + '<input id="sv-item-q" type="text" placeholder="Search your box\u2026"></div>' +
         '<ul class="row-list" id="sv-items"></ul></div>';
 
-      /* hunting records */
-      var bosses = (DB._vals.monsters || []).filter(function (m) { return m.cls === 'Boss'; });
-      bosses.sort(function (a, b) { return a.id - b.id; });
-      var recs = [];
-      for (var rl = 0; rl < hu.monsterLog.length && rl < 82; rl++) {
+      if (hu.pouch.length) {
+        h += '<div class="card"><div class="card-title">' + icon('bag') + 'Item Pouch (carrying)</div><ul class="row-list">';
+        for (var po = 0; po < hu.pouch.length; po++) {
+          var pit = MHSave.itemName(hu.pouch[po].id);
+          if (!pit) continue;
+          var pdb = pit.dbId ? DB.byId('items', pit.dbId) : null;
+          h += '<li class="row"' + (pdb ? ' data-go="#/item/' + pdb.id + '"' : '') + '>' +
+            (pdb ? Views._itemRow(pdb).replace('<div class="r-side small">R' + pdb.rar + '</div>', '<div class="r-side">&times;' + hu.pouch[po].n + '</div>') :
+              '<div class="r-ic"><img loading="lazy" decoding="async" src="icons_items/Jewel-Unknown.png"></div><div class="r-main"><div class="r-name">' + esc(pit.name) + '</div></div><div class="r-side">&times;' + hu.pouch[po].n + '</div>') + '</li>';
+        }
+        h += '</ul></div>';
+      }
+
+      /* hunting records: the 83-entry monster book log */
+      var order = logOrder();
+      var recs = [], totK = 0, totC = 0;
+      for (var rl = 0; rl < hu.monsterLog.length; rl++) {
         var entry = hu.monsterLog[rl];
-        var mon = bosses[entry.i] || null;
-        if (!mon) continue;
-        recs.push({ m: mon, k: entry.k, c: entry.c, t: entry.k + entry.c });
+        var mon = order[entry.i] || null;
+        totK += entry.k; totC += entry.c;
+        if (mon) recs.push({ m: mon, k: entry.k, c: entry.c, cr: entry.cr, t: entry.k + entry.c });
       }
       recs.sort(function (a, b) { return b.t - a.t; });
-      h += '<div class="card"><div class="card-title">' + icon('claw') + 'Hunting Records</div>';
+      h += '<div class="card"><div class="card-title">' + icon('claw') + 'Hunting Records</div>' +
+        '<div class="statline" style="margin-bottom:10px">' +
+        '<div class="stat"><div class="s-v">' + (totK + totC) + '</div><div class="s-l">Total Hunts</div></div>' +
+        '<div class="stat"><div class="s-v">' + totK + '</div><div class="s-l">Kills</div></div>' +
+        '<div class="stat"><div class="s-v">' + totC + '</div><div class="s-l">Captures</div></div>' +
+        '<div class="stat"><div class="s-v">' + recs.length + '/83</div><div class="s-l">Species</div></div></div>';
       if (recs.length) {
         h += '<ul class="row-list">';
         for (var rr = 0; rr < recs.length && rr < 12; rr++) {
@@ -262,15 +388,30 @@ Views.saves = function (view) {
           var img = monsterIcon(R.m);
           h += '<li class="row" data-go="#/monster/' + R.m.id + '">' + slotImg(img, '', 'claw') +
             '<div class="r-main"><div class="r-name">' + esc(R.m.name) + '</div>' +
-            '<div class="r-sub">' + R.k + ' hunted \u00B7 ' + R.c + ' captured</div></div>' +
+            '<div class="r-sub">' + R.k + ' hunted \u00B7 ' + R.c + ' captured' + (R.cr ? ' \u00B7 ' + R.cr + ' crown' + (R.cr > 1 ? 's' : '') : '') + '</div></div>' +
             '<div class="r-side">' + R.t + '<br><span class="muted small">hunts</span></div></li>';
         }
         h += '</ul>';
-        if (recs.length > 12) h += '<div class="hint" style="margin-top:6px">Top 12 of ' + recs.length + ' species hunted \u00B7 ' + (82 - recs.length) + ' never hunted.</div>';
+        if (recs.length > 12) h += '<div class="hint" style="margin-top:6px">Top 12 of ' + recs.length + ' species hunted \u00B7 ' + (83 - recs.length) + ' never hunted.</div>';
       } else {
         h += '<div class="hint">No hunting records yet — large monsters hunted or captured appear here.</div>';
       }
       h += '</div>';
+
+      /* palicoes */
+      if (hu.palico || hu.stringers.length) {
+        h += '<div class="card"><div class="card-title">' + icon('claw') + 'Palicoes</div><ul class="row-list">';
+        var cats = [];
+        if (hu.palico) cats.push({ p: hu.palico, tag: 'Main' });
+        for (var sg = 0; sg < hu.stringers.length; sg++) cats.push({ p: hu.stringers[sg], tag: '1st Stringer' });
+        for (var ci = 0; ci < cats.length; ci++) {
+          var P = cats[ci];
+          h += '<li class="row">' + slotImg('icons_monster/MH4U-Felyne_Icon.png', '', 'claw') +
+            '<div class="r-main"><div class="r-name">' + esc(P.p.name) + '</div>' +
+            '<div class="r-sub">' + P.tag + ' \u00B7 ' + esc(P.p.forte) + ' forte \u00B7 enthusiasm ' + P.p.enthusiasm + '</div></div></li>';
+        }
+        h += '</ul></div>';
+      }
     }
 
     h += '<div class="card"><div class="hint">The Save Monitor is read-only — it can never corrupt your save. Supported layouts: the <span class="gold">4u-native</span> port\u2019s save folder (default, khorne-ports, or any folder you chose in-game), Checkpoint/JKSM decrypted dumps, and Citra/Azahar user folders. Encrypted raw .sav dumps can\u2019t be read.</div></div>';
@@ -300,17 +441,24 @@ Views.saves = function (view) {
     /* item box search */
     var q = document.getElementById('sv-item-q');
     if (q && dec) {
+      var hu2 = MH4U.parseUser(dec.data);
       var listEl = document.getElementById('sv-items');
       var drawItems = function (term) {
         var out = '';
         var shown = 0;
-        var sorted = hu.itemBox.slice(0).sort(function (a, b) { return b.n - a.n; });
+        var sorted = hu2.itemBox.slice(0).sort(function (a, b) { return b.n - a.n; });
         for (var i = 0; i < sorted.length && shown < 60; i++) {
-          var it = DB.byId('items', sorted[i].id);
-          if (!it) continue;
-          if (term && it.name.toLowerCase().indexOf(term) === -1) continue;
+          var e = MHSave.itemName(sorted[i].id);
+          if (!e) continue;
+          var it = e.dbId ? DB.byId('items', e.dbId) : null;
+          if (term && e.name.toLowerCase().indexOf(term) === -1) continue;
           shown++;
-          out += Views._itemRow(it).replace('<div class="r-side small">R' + it.rar + '</div>', '<div class="r-side">&times;' + sorted[i].n + '</div>');
+          if (it) {
+            out += Views._itemRow(it).replace('<div class="r-side small">R' + it.rar + '</div>', '<div class="r-side">&times;' + sorted[i].n + '</div>');
+          } else {
+            out += '<li class="row"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_items/Jewel-Unknown.png"></div>' +
+              '<div class="r-main"><div class="r-name">' + esc(e.name) + '</div></div><div class="r-side">&times;' + sorted[i].n + '</div></li>';
+          }
         }
         listEl.innerHTML = out || '<div class="hint">Nothing in the box matches.</div>';
         MH.bindFavButtons(listEl);

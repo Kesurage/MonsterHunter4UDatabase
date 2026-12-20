@@ -191,6 +191,7 @@ body.no-anim .wk-fill, body.no-anim .pb-fill { -webkit-transition: none; transit
   min-width: 0; cursor: pointer;
 }
 .brand-ic { color: var(--crimson-hi); width: 24px; height: 24px; }
+#brand-img { width: 26px; height: 26px; object-fit: contain; -webkit-filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
 #tb-title {
   font-size: 17px; font-weight: 700; letter-spacing: 3px;
   color: #f0dcab; margin-left: 9px;

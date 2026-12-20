@@ -1,7 +1,7 @@
-/* MH4U Database 2.0 — MH4U save file codec and parser (ES5, Android 5+).
+/* MH4U Database 3.0 — MH4U save file codec and parser (ES5, Android 5+).
    Pipeline and offsets from the community research: svanheulen's mhff wiki
-   (field offsets), mh4edit (cipher pipeline: word-swap -> Blowfish ECB ->
-   word-swap -> XOR16 stream), and khorne-hub/4u-native (folder layout).
+   (MH4U user1 Format, Apr 2017 revision), mh4edit (cipher pipeline and the
+   game's equipment/skill enums), khorne-hub/4u-native (folder layout).
    We only ever READ saves — the encryptor exists so the codec can be
    round-trip tested. */
 'use strict';
@@ -174,25 +174,96 @@ var MH4U = (function () {
     return d;
   }
 
+  /* ---------------------------------------------------------- enums */
+
+  /* equipment type byte -> weapon class (mh4edit: types 7-20) */
+  var WEAPON_TYPE = {
+    7: 'Great Sword', 8: 'Sword and Shield', 9: 'Hammer', 10: 'Lance',
+    11: 'Light Bowgun', 12: 'Heavy Bowgun', 13: 'Long Sword', 14: 'Switch Axe',
+    15: 'Gunlance', 16: 'Bow', 17: 'Dual Blades', 18: 'Hunting Horn',
+    19: 'Insect Glaive', 20: 'Charge Blade'
+  };
+  /* internal weapon enum order (type byte 7-20) — the order the guild
+     card's weapon-use arrays and the game engine use */
+  var WEAPON_ENUM_ORDER = ['Great Sword', 'Sword and Shield', 'Hammer', 'Lance',
+    'Light Bowgun', 'Heavy Bowgun', 'Long Sword', 'Switch Axe', 'Gunlance',
+    'Bow', 'Dual Blades', 'Hunting Horn', 'Insect Glaive', 'Charge Blade'];
+
+  /* armor type byte -> armor slot */
+  var ARMOR_TYPE = { 1: 'Body', 2: 'Arms', 3: 'Waist', 4: 'Legs', 5: 'Head' };
+
+  var FORTE_NAMES = ['Leadership', 'Fighting', 'Protection', 'Support', 'Healing', 'Bombing', 'Stealing', 'Treasure', 'Launching', 'Stamina'];
+
   /* ---------------------------------------------------------- parse */
 
   /* field offsets are relative to the 81400-byte block AFTER the 8-byte
-     header (mhff wiki + mh4edit convention) */
+     header (svanheulen's MH4U user1 Format, Apr 2017) */
   var O = {
     name: 0x00, hr: 0x2C, hrp: 0x30, funds: 0x34, playG: 0x38, play4: 0x3C,
-    equip: 0x40, itemBox: 0x15E, equipBox: 0x173E,
-    palicoMain: 0xC4B0, guildQuests: 0xDCA8, caravanPts: 0xE8A0,
+    /* equipped gear: seven 28-byte structures (weapon first, head sixth,
+       talisman last — the game's own order) */
+    eq: { weapon: 0x40, chest: 0x5C, arms: 0x78, waist: 0x94, legs: 0xB0, head: 0xCC, talisman: 0xE8 },
+    gunnerPouch: 0xCAF4,      /* 8 slots  (id u16 + count u16) */
+    itemPouch: 0xCB14,        /* 24 slots (id u16 + count u16) */
+    itemBox: 0x15E,           /* 1400 slots */
+    equipBox: 0x173E,         /* 1500 x 28-byte records */
+    palicoMain: 0xC4B0,
+    palicoStringers: 0xF338,  /* 5 x 232 */
+    guildQuests: 0xDCA8,      /* 10 x 304, current level at +0x129 */
+    caravanPts: 0xE8A0,
     card: {
       hr: 0x12606, name: 0x12608,
       caravanLow: 0x12620, guildLow: 0x12622, guildHigh: 0x12624,
       guildQuests: 0x12626, arena: 0x12628, caravanHigh: 0x1262A, gRank: 0x1262C,
       unity: 0x126F4, streetpass: 0x126F8, greeting: 0x126FC,
-      weaponUse: 0x12796, playtime: 0x127F8,
-      awards: 0x12E3C, monsterLog: 0x12E5C, arenaLog: 0x131A4
+      weaponUse: 0x12796,     /* three 32-byte arrays: caravan, guild, arena */
+      playtime: 0x127F8,
+      awards: 0x12E3C,         /* 32-byte bitfield */
+      monsterLog: 0x12E5C,    /* 83 x 10 (kills, captures, largest, smallest, crowns) */
+      arenaLog: 0x131A4       /* 16 x 20 */
     }
   };
 
-  var FORTE_NAMES = ['Leadership', 'Fighting', 'Protection', 'Support', 'Healing', 'Bombing', 'Stealing', 'Treasure', 'Launching', 'Stamina'];
+  /* one 28-byte equipment record (weapon / armor / talisman) */
+  function equipStruct(d, o) {
+    if (o + 28 > d.length) return null;
+    var t = d[o];
+    if (t === 0) return null;
+    var e = { t: t, id: u16(d, o + 2) };
+    if (t === 6) {
+      /* talisman: slots at +1, two skill id/amount pairs at +0xC */
+      e.slots = d[o + 1] & 3;
+      e.skill1 = u16(d, o + 0xC);
+      e.amt1 = u16(d, o + 0xE);
+      e.skill2 = u16(d, o + 0x10);
+      e.amt2 = u16(d, o + 0x12);
+    } else {
+      e.slots = (d[o + 0x10] >> 2) & 3;   /* bitfield bits 2-3 */
+    }
+    return e;
+  }
+
+  function itemSlots(d, o, n) {
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var id = u16(d, o + i * 4) & 0x7FF;   /* 11-bit item enum */
+      var cnt = u16(d, o + i * 4 + 2);
+      if (cnt > 99) cnt = 99;
+      if (id > 0 && cnt > 0) out.push({ id: id, n: cnt });
+    }
+    return out;
+  }
+
+  function palicoStruct(d, o) {
+    var name = utf16(d, o, 24);
+    if (!name) return null;
+    return {
+      name: name,
+      forte: FORTE_NAMES[d[o + 0x2E]] || '\u2014',
+      enthusiasm: d[o + 0x48],
+      exp: u32(d, o + 0x70)
+    };
+  }
 
   function parseUser(d) {
     var c = O.card;
@@ -215,31 +286,31 @@ var MH4U = (function () {
         gRank: u16(d, c.gRank), guildQuests: u16(d, c.guildQuests),
         arena: u16(d, c.arena)
       },
-      itemBox: [],
-      weaponUse: [],
-      monsterLog: [],
+      itemBox: itemSlots(d, O.itemBox, 1400),
+      pouch: itemSlots(d, O.itemPouch, 24),
+      gunnerPouch: itemSlots(d, O.gunnerPouch, 8),
+      weaponUse: [],         /* [{i, cls, n}] in the game's weapon enum order */
+      monsterLog: [],        /* 83 entries, in the game's monster book order */
       awards: 0,
       palico: null,
+      stringers: [],
       guildQuestLevels: [],
-      equipWeapon: null
+      equipped: null
     };
 
-    /* item box: 1400 slots of (u16 id, u16 count) */
-    for (var i = 0; i < 1400; i++) {
-      var off = O.itemBox + i * 4;
-      var id = u16(d, off), n = u16(d, off + 2);
-      if (id > 0 && n > 0) h.itemBox.push({ id: id, n: n });
-    }
-
-    /* weapon use counts: caravan / guild / arena, first 14 = the classes */
+    /* weapon use: caravan + guild + arena arrays, 14 classes each, in the
+       internal weapon enum order */
     for (var w = 0; w < 14; w++) {
-      var uv = u16(d, c.weaponUse + w * 2) + u16(d, c.weaponUse + 32 * 2 + w * 2) + u16(d, c.weaponUse + 64 * 2 + w * 2);
-      if (uv > 0) h.weaponUse.push({ i: w, n: uv });
+      var uv = u16(d, c.weaponUse + w * 2) +
+        u16(d, c.weaponUse + 32 + w * 2) +
+        u16(d, c.weaponUse + 64 + w * 2);
+      if (uv > 0) h.weaponUse.push({ i: w, cls: WEAPON_ENUM_ORDER[w], n: uv });
     }
     h.weaponUse.sort(function (a, b) { return b.n - a.n; });
 
-    /* monster log: 82 entries of 10 bytes (kills, captures, largest, smallest, crowns) */
-    for (var m = 0; m < 82; m++) {
+    /* monster log: 83 entries of 10 bytes, ordered like the in-game
+       monster book (large monsters in species order) */
+    for (var m = 0; m < 83; m++) {
       var mo = c.monsterLog + m * 10;
       var k = u16(d, mo), cap = u16(d, mo + 2), lg = u16(d, mo + 4), sm = u16(d, mo + 6), cr = u16(d, mo + 8);
       if (k > 60000 || cap > 60000 || cr > 100) continue;  /* sanity: unmapped garbage */
@@ -255,28 +326,29 @@ var MH4U = (function () {
     }
     h.awards = aw;
 
-    /* main palico: name, forte, enthusiasm, experience */
-    var p = O.palicoMain;
-    var pname = utf16(d, p, 24);
-    if (pname) {
-      h.palico = {
-        name: pname,
-        forte: FORTE_NAMES[d[p + 0x2E]] || '—',
-        enthusiasm: d[p + 0x48],
-        exp: u32(d, p + 0x70)
-      };
+    /* palicoes: main + the five first stringers */
+    h.palico = palicoStruct(d, O.palicoMain);
+    for (var s = 0; s < 5; s++) {
+      var pc = palicoStruct(d, O.palicoStringers + s * 232);
+      if (pc) h.stringers.push(pc);
     }
 
-    /* registered guild quests: 10 × 304 bytes, current level at +0x129 */
+    /* registered guild quests: 10 x 304 bytes, current level at +0x129 */
     for (var g = 0; g < 10; g++) {
       var lv = d[O.guildQuests + g * 304 + 0x129];
       if (lv > 0) h.guildQuestLevels.push(lv);
     }
 
-    /* equipped weapon (first equip struct): type byte 7..20 = weapon classes */
-    var et = d[O.equip];
-    var eid = u16(d, O.equip + 2);
-    if (et >= 7 && et <= 20 && eid > 0 && eid < 65535) h.equipWeapon = { t: et, id: eid };
+    /* equipped gear: the seven 28-byte structures */
+    h.equipped = {
+      weapon: equipStruct(d, O.eq.weapon),
+      body: equipStruct(d, O.eq.chest),
+      arms: equipStruct(d, O.eq.arms),
+      waist: equipStruct(d, O.eq.waist),
+      legs: equipStruct(d, O.eq.legs),
+      head: equipStruct(d, O.eq.head),
+      talisman: equipStruct(d, O.eq.talisman)
+    };
 
     return h;
   }
@@ -286,6 +358,9 @@ var MH4U = (function () {
     decryptUser: decryptUser,
     encryptUser: encryptUser,
     parseUser: parseUser,
-    utf16: utf16
+    utf16: utf16,
+    WEAPON_TYPE: WEAPON_TYPE,
+    ARMOR_TYPE: ARMOR_TYPE,
+    WEAPON_ENUM_ORDER: WEAPON_ENUM_ORDER
   };
 })();

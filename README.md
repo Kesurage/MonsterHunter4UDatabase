@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.png" width="120" alt="MH4U Database"></p>
 
-# MH4U Database 3.0 (Patch 1)
+# MH4U Database 3.0 (Patch 2)
 
 A fully offline companion app for **Monster Hunter 4 Ultimate** — a community remake
 of the original Android app by [kamegami13](https://github.com/kamegami13/MonsterHunter4UDatabase),

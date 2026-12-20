@@ -383,6 +383,127 @@ function asbSaveResult(res) {
 
 /* ============================================================ MANUAL BUILD */
 
+/* weapon class -> the armor it can legally be worn with */
+function asbWeaponHT(cls) {
+  return (cls === 'Bow' || cls === 'Light Bowgun' || cls === 'Heavy Bowgun') ? 'Gunner' : 'Blade';
+}
+
+/* the build review: everything that makes a loadout legal or broken.
+   Fatal issues mean the build cannot exist in-game; warnings mean it
+   exists but is odd or handicapped. */
+function asbValidate(st, t) {
+  var fatal = [], warn = [];
+  var weapon = t.weapon;
+
+  /* hunter-type legality: gunner weapons only wear gunner armor */
+  var need = weapon ? asbWeaponHT(weapon.type) : null;
+  var gunnerPieces = 0, bladePieces = 0;
+  for (var k in ASB_SLOT_NAME) {
+    var a = st[k];
+    if (!a) continue;
+    if (a.ht === 'Gunner') gunnerPieces++;
+    else if (a.ht === 'Blade') bladePieces++;
+    if (need && a.ht !== 'Both' && a.ht !== need) {
+      fatal.push({ ic: 'x', txt: esc(a.name) + ' is ' + a.ht + '-only armor — it cannot be worn with a ' + esc(weapon.type) + '.' });
+    }
+  }
+  if (!need && (gunnerPieces || bladePieces)) {
+    warn.push({ ic: 'info', txt: 'No weapon chosen — remember ' + (gunnerPieces ? 'Gunner' : 'Blademaster') + ' armor only pairs with its own weapon class.' });
+  }
+
+  /* gender legality: the same hunter cannot wear Male- and Female-only pieces */
+  var maleOnly = 0, femaleOnly = 0;
+  for (var g in ASB_SLOT_NAME) {
+    var p = st[g];
+    if (!p) continue;
+    if (p.gender === 'Male') maleOnly++;
+    else if (p.gender === 'Female') femaleOnly++;
+  }
+  if (maleOnly && femaleOnly) {
+    fatal.push({ ic: 'x', txt: 'Mixed gender-locked pieces: Male-only and Female-only armor cannot be worn by the same hunter.' });
+  } else if (maleOnly) {
+    warn.push({ ic: 'info', txt: 'This set contains Male-only pieces — a male hunter is required.' });
+  } else if (femaleOnly) {
+    warn.push({ ic: 'info', txt: 'This set contains Female-only pieces — a female hunter is required.' });
+  }
+
+  /* decoration capacity: every jewel must fit on its piece, weapon or talisman */
+  var caps = {};
+  for (var c in ASB_SLOT_NAME) caps[c] = st[c] ? (st[c].slots || 0) : 0;
+  caps.weapon = weapon ? (weapon.slots || 0) : 0;
+  caps.talisman = st.talSlots || 0;
+  var used = {};
+  for (var dk in st.decos) {
+    var d = st.decos[dk];
+    if (!d) continue;
+    var grp = dk.indexOf('_') === -1 ? dk : dk.split('_')[0];
+    used[grp] = (used[grp] || 0) + (d.slots || 1);
+  }
+  for (var ug in used) {
+    if (used[ug] > (caps[ug] || 0)) {
+      var where = ug === 'weapon' ? 'the weapon' : (ug === 'talisman' ? 'the talisman' : ASB_SLOT_NAME[ug] + ' piece');
+      fatal.push({ ic: 'x', txt: 'Too many jewels on ' + where + ': ' + used[ug] + ' jewel slots in ' + (caps[ug] || 0) + ' equipment slots.' });
+    }
+  }
+
+  /* talisman sanity: 3 slots max, and the real charm tables trade points
+     against slots — a +14 three-slot charm simply does not exist */
+  if (st.talSkill) {
+    var budget = (st.talPts || 0) + (st.talSlots || 0) * 2;
+    if ((st.talSlots || 0) > 3 || (st.talPts || 0) > 14 || budget > 14) {
+      fatal.push({ ic: 'x', txt: 'Impossible talisman: +' + st.talPts + ' points with ' + (st.talSlots || 0) + ' slots is beyond every charm table (max +14, points trade against slots).' });
+    } else if ((st.talPts || 0) >= 13 && (st.talSlots || 0) >= 1) {
+      warn.push({ ic: 'info', txt: 'A +' + st.talPts + ' / ' + st.talSlots + '-slot talisman is beyond any known charm — verify it exists.' });
+    }
+  }
+
+  /* negative skill activations */
+  var trees = DB._vals.skills;
+  var treeByName = {};
+  for (var tr = 0; tr < trees.length; tr++) treeByName[trees[tr].name] = trees[tr];
+  for (var nm in t.totals) {
+    var tree = treeByName[nm];
+    if (!tree || t.totals[nm] >= 0) continue;
+    for (var s = 0; s < tree.sk.length; s++) {
+      if (tree.sk[s].pts < 0 && t.totals[nm] <= tree.sk[s].pts) {
+        warn.push({ ic: 'spark', txt: 'Negative skill active: ' + esc(tree.sk[s].name) + ' (' + nm + ' ' + t.totals[nm] + ').' });
+        break;
+      }
+    }
+  }
+
+  /* survivability guidance by rank */
+  if (t.count === 5) {
+    var rank = weapon && weapon.rar >= 7 ? 'G' : (weapon && weapon.rar >= 4 ? 'HR' : 'LR');
+    if (rank === 'G' && t.def < 250) warn.push({ ic: 'shield', txt: 'Defense ' + t.def + ' is thin for G-rank hunts — expect heavy damage from most targets.' });
+    else if (rank === 'HR' && t.def < 120) warn.push({ ic: 'shield', txt: 'Defense ' + t.def + ' is thin for High Rank hunts.' });
+  }
+  if (t.count > 0 && t.count < 5) {
+    warn.push({ ic: 'info', txt: 'Only ' + t.count + ' of 5 armor pieces equipped — a real hunter always wears all five.' });
+  }
+  if (!weapon) warn.push({ ic: 'info', txt: 'No weapon chosen — the build review cannot check hunter-type legality.' });
+
+  return { fatal: fatal, warn: warn };
+}
+
+function asbReviewHTML(rev) {
+  var verdict = rev.fatal.length ? 'BUILD NOT VIABLE' : (rev.warn.length ? 'VIABLE \u2014 WITH NOTES' : 'VIABLE BUILD');
+  var cls = rev.fatal.length ? 'badge urgent' : (rev.warn.length ? 'badge hr' : 'badge g');
+  var h = '<div class="card"><div class="card-title">' + icon('shield') + 'Build Review <span class="' + cls + '">' + verdict + '</span></div>';
+  if (!rev.fatal.length && !rev.warn.length) {
+    h += '<div class="hint">This loadout is legal: every piece can be worn with this weapon, all jewels fit, and no negative skills fire.</div></div>';
+    return h;
+  }
+  for (var i = 0; i < rev.fatal.length; i++) {
+    h += '<div class="kv"><div class="k urgent">' + icon('x') + '</div><div class="v">' + rev.fatal[i].txt + '</div></div>';
+  }
+  for (var w = 0; w < rev.warn.length; w++) {
+    h += '<div class="kv"><div class="k gold">' + icon(rev.warn[w].ic) + '</div><div class="v">' + rev.warn[w].txt + '</div></div>';
+  }
+  h += '</div>';
+  return h;
+}
+
 /* the in-game equipment info row: attack, element, affinity, slots */
 function asbWeaponLine(w) {
   if (!w) return '';
@@ -567,6 +688,7 @@ Views.asbManual = function (view) {
 
     function render() {
       var t = tally();
+      var rev = asbValidate(st, t);
       var h = asbTabs('manual');
 
       /* weapon first — the game shows the whole loadout together */
@@ -600,6 +722,9 @@ Views.asbManual = function (view) {
         resChip('fire', t.res.fire) + resChip('water', t.res.water) + resChip('thu', t.res.thu) +
         resChip('ice', t.res.ice) + resChip('dra', t.res.dra) + '</div></div>';
 
+      /* build review: viable or not, with every issue listed */
+      h += asbReviewHTML(rev);
+
       /* skill tally */
       var trees = DB._vals.skills;
       var treeByName = {};
@@ -626,8 +751,8 @@ Views.asbManual = function (view) {
       if (!any) h += '<div class="hint">Equip pieces and slot decorations to build skills.</div>';
       h += '</div>';
 
-      h += '<div class="card"><div class="card-title">' + icon('gear') + 'Slot Decorations</div>' +
-        '<div class="hint" style="margin-bottom:8px">Every equipped piece — and the weapon — keeps its own jewels here.</div><div id="asb-decos" class="chip-row"></div></div>';
+      h += '<div class="card"><div class="card-title">' + icon('gear') + 'Decorations by Piece</div>' +
+        '<div class="hint" style="margin-bottom:8px">Every equipped piece — and the weapon and talisman — keeps its own jewels here, under its own name. Tap an empty slot to set a jewel.</div><div id="asb-decos"></div></div>';
 
       h += '<div class="card"><div class="card-title">' + icon('star') + 'Save Build</div>' +
         '<div style="display:-webkit-flex;display:flex"><input id="asb-name" placeholder="Build name" style="-webkit-flex:1;flex:1;padding:9px 12px;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;outline:none;font-family:Verdana,Tahoma,Arial,sans-serif">' +
@@ -693,15 +818,26 @@ Views.asbManual = function (view) {
         });
       };
 
-      /* decoration slots per equipped piece + weapon, jewels kept apart */
+      /* decorations grouped under their own piece — piece name, icon and
+         slots are shown, then that piece's jewels and empty slot buttons */
       var decoBox = document.getElementById('asb-decos');
       var dhtml = '';
       var groups = [];
-      for (var g = 0; g < ASB_SLOTS.length; g++) groups.push({ key: ASB_SLOTS[g][0], label: ASB_SLOTS[g][1], cap: st[ASB_SLOTS[g][0]] ? (st[ASB_SLOTS[g][0]].slots || 0) : 0 });
-      if (t.weapon) groups.push({ key: 'weapon', label: t.weapon.type + ' (weapon)', cap: t.weapon.slots || 0 });
+      for (var g = 0; g < ASB_SLOTS.length; g++) {
+        var pk = ASB_SLOTS[g][0], pc = st[pk];
+        if (pc) groups.push({ key: pk, label: pc.name, icon: armorIcon(pc), cap: pc.slots || 0, sub: ASB_SLOTS[g][1] + ' \u00B7 Def ' + pc.def });
+      }
+      if (t.weapon) groups.push({ key: 'weapon', label: t.weapon.name, icon: weaponIcon(t.weapon), cap: t.weapon.slots || 0, sub: t.weapon.type + ' \u00B7 Atk ' + t.weapon.atk });
+      if (st.talSkill && st.talSlots) groups.push({ key: 'talisman', label: st.talSkill + ' +' + st.talPts, icon: 'icons_items/Charm-Stone-Red.png', cap: st.talSlots, sub: 'Talisman' });
       for (var gi = 0; gi < groups.length; gi++) {
         var G = groups[gi];
         if (!G.cap) continue;
+        dhtml += '<div style="margin-top:9px">' +
+          '<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)">' +
+          '<div class="r-ic"><img loading="lazy" decoding="async" src="' + G.icon + '"></div>' +
+          '<div class="r-main"><div class="r-name" style="font-size:13px">' + esc(G.label) + '</div>' +
+          '<div class="r-sub">' + G.sub + ' \u00B7 ' + slotsDots(G.cap) + '</div></div></div>' +
+          '<div class="chip-row" style="margin-top:6px">';
         var used = 0;
         for (var sj = 0; sj < G.cap; sj++) {
           var decoKey = G.key + '_' + sj;
@@ -710,9 +846,10 @@ Views.asbManual = function (view) {
             dhtml += '<span class="chip small active" data-deco="' + G.key + ':' + sj + '">' + esc(placed.name) + '</span>';
             used += placed.slots || 1;
           } else if (G.cap - used >= 1) {
-            dhtml += '<span class="chip small" data-deco="' + G.key + ':' + sj + '">' + esc(G.label) + ' +' + (sj + 1) + ' ' + icon('plus') + '</span>';
+            dhtml += '<span class="chip small" data-deco="' + G.key + ':' + sj + '">Slot ' + (sj + 1) + ' ' + icon('plus') + '</span>';
           }
         }
+        dhtml += '</div></div>';
       }
       decoBox.innerHTML = dhtml || '<span class="hint">Equip pieces with slots (or a slotted weapon) first.</span>';
       decoBox.onclick = function (e) {
@@ -723,6 +860,7 @@ Views.asbManual = function (view) {
         var key = parts[0], sj2 = parseInt(parts[1], 10);
         var cap = 0;
         if (key === 'weapon') cap = t.weapon ? (t.weapon.slots || 0) : 0;
+        else if (key === 'talisman') cap = st.talSlots || 0;
         else cap = st[key] ? (st[key].slots || 0) : 0;
         var used = 0;
         for (var ux = 0; ux < sj2; ux++) {
