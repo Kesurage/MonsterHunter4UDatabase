@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
@@ -23,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import android.widget.FrameLayout
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.InputStream
 import android.util.Base64
 
@@ -50,6 +52,17 @@ class MainActivity : AppCompatActivity() {
         private const val START_URL = "https://$VIRTUAL_HOST/www/index.html"
         private const val PREFS = "mh4u"
         private const val PREF_TREE = "save_tree_uri"
+        private const val PREF_DIRECT_ROOT = "save_direct_root"
+
+        /* the 4u-native port's own save model (its SaveFolder.java) */
+        private val TITLES = arrayOf("00126300", "00126100")   // USA, Europe
+        private const val ZEROS = "00000000000000000000000000000000"
+        private const val PORT_GAME = "MH4U"                    // khorne-ports/MH4U
+        private const val PORT_SUB = "MH4U save"               // its export subfolder
+        private val SCAN_SKIP = setOf(
+            "Android", "DCIM", "Pictures", "Screenshots", "Movies", "Music", "Alarms",
+            "Notifications", "Ringtones", "Podcasts", "Audiobooks", "Fonts", "Recordings"
+        )
     }
 
     private lateinit var webView: WebView
@@ -162,9 +175,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     /* ------------------------------------------------------------------ */
-    /* Save Monitor bridge: every method runs on the JS bridge thread and  */
-    /* returns plain strings the web layer JSON-parses.                    */
+    /* Save Status bridge. Primary path: plain java.io.File access to the  */
+    /* save folder — exactly how the 4u-native port itself reads its save  */
+    /* (the port's SaveFolder.java: All files access, the sdmc/ layout,    */
+    /* the khorne-ports/MH4U shared folder, "MH4U save" subfolders, the    */
+    /* in-use marker files). SAF stays as a fallback for SD-card folders.  */
+    /* The bridge is strictly read-only for the save.                      */
     private inner class SaveBridge {
+
+        private fun prefs() = getSharedPreferences(PREFS, MODE_PRIVATE)
 
         /** Launch the SAF folder picker; JS learns the outcome via MHSave._onPick. */
         @JavascriptInterface
@@ -178,7 +197,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun savedFolder(): String = saveTree?.toString() ?: ""
 
-        /** Forget the save folder and release its permission. */
+        /** Forget the SAF folder and release its permission. */
         @JavascriptInterface
         fun forgetFolder() {
             saveTree?.let {
@@ -189,10 +208,223 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Exception) {}
             }
             saveTree = null
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(PREF_TREE).apply()
+            prefs().edit().remove(PREF_TREE).apply()
         }
 
-        /** Recursively list the folder: JSON [{p, s, m}] of relative paths. */
+        /* ---- access + the port's own folder model ---- */
+
+        /** True when the app can read storage directly — the port's own permission model. */
+        @JavascriptInterface
+        fun allFilesAccess(): Boolean {
+            return if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+            else checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+
+        /** Open the system "All files access" screen (Android 11+), or ask
+         *  for storage permission on older Androids. */
+        @JavascriptInterface
+        fun requestAllFiles() {
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    startActivity(
+                        Intent(
+                            android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                } catch (e: Exception) {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            } else {
+                androidx.core.app.ActivityCompat.requestPermissions(
+                    this@MainActivity,
+                    arrayOf(
+                        android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    ),
+                    4102
+                )
+            }
+        }
+
+        /** A folder holds an MH4U save the way the port's own describe() sees one:
+         *  a 512-byte system file in the sdmc/ title layout. */
+        private fun holdsSave(dir: File): Boolean {
+            for (t in TITLES) {
+                val system = File(dir, "sdmc/Nintendo 3DS/$ZEROS/$ZEROS/title/00040000/$t/data/00000001/system")
+                if (system.isFile && system.length() == 512L) return true
+            }
+            return false
+        }
+
+        /** The port's resolve(): khorne-ports/<game>, a folder that already holds
+         *  a save, or its "MH4U save" subfolder; null when none of those. */
+        private fun resolveCandidate(dir: File): File? {
+            if (dir.name == PORT_GAME && dir.parentFile?.name == "khorne-ports" && holdsSave(dir)) return dir
+            if (holdsSave(dir)) return dir
+            val sub = File(dir, PORT_SUB)
+            if (holdsSave(sub)) return sub
+            return null
+        }
+
+        /** The roots the port itself knows about, in its order of preference. */
+        private fun storages(): List<File> {
+            val out = ArrayList<File>()
+            try { out.add(Environment.getExternalStorageDirectory()) } catch (_: Exception) {}
+            try {
+                Environment.getExternalStorageDirectory().parentFile?.listFiles()?.forEach {
+                    if (it.isDirectory && it.canRead() &&
+                        it.name.matches(Regex("^[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}$"))) out.add(it)
+                }
+            } catch (_: Exception) {}
+            return out
+        }
+
+        /** Every save folder the app can find on its own: the port's shared
+         *  khorne-ports folder, the port's own folder (readable on older
+         *  Androids), and a shallow scan for exports and Checkpoint dumps. */
+        @JavascriptInterface
+        fun directRoots(): String {
+            val arr = JSONArray()
+            if (!allFilesAccess()) return arr.toString()
+            for (s in storages()) {
+                for (k in arrayOf(
+                    File(s, "khorne-ports/$PORT_GAME"),
+                    File(s, "khorne-ports-test/$PORT_GAME"),
+                    File(s, "Android/data/com.mh4u.native/files/user")
+                )) {
+                    resolveCandidate(k)?.let { arr.put(it.absolutePath) }
+                }
+            }
+            /* a shallow, bounded scan: any top-level folder (and one level in)
+             * that holds a save directly or in its "MH4U save" subfolder */
+            for (s in storages()) {
+                val top = try { s.listFiles()?.filter { it.isDirectory } ?: continue } catch (_: Exception) { continue }
+                var checked = 0
+                for (d in top) {
+                    if (checked++ > 300) break
+                    if (d.name in SCAN_SKIP) continue
+                    try {
+                        resolveCandidate(d)?.let { arr.put(it.absolutePath) }
+                        val inner = d.listFiles()?.filter { it.isDirectory } ?: continue
+                        var innerChecked = 0
+                        for (e in inner) {
+                            if (innerChecked++ > 60) break
+                            resolveCandidate(e)?.let { arr.put(it.absolutePath) }
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+            /* de-duplicate, keep order */
+            val seen = HashSet<String>()
+            val out = JSONArray()
+            for (i in 0 until arr.length()) {
+                val p = arr.optString(i)
+                if (seen.add(p)) out.put(p)
+            }
+            return out.toString()
+        }
+
+        /** Everything the web layer needs to decide, in one call. */
+        @JavascriptInterface
+        fun getSaveMode(): String {
+            val o = JSONObject()
+            o.put("granted", allFilesAccess())
+            var mode = "none"
+            val saved = prefs().getString(PREF_DIRECT_ROOT, null)
+            if (saved != null) {
+                val f = File(saved)
+                if (f.isDirectory && f.canRead()) mode = "direct"
+                else prefs().edit().remove(PREF_DIRECT_ROOT).apply()
+            }
+            if (mode == "none" && saveTree != null) mode = "saf"
+            o.put("mode", mode)
+            if (mode == "direct") o.put("root", saved)
+            if (mode == "none") {
+                val arr = JSONArray()
+                try {
+                    val roots = JSONArray(directRoots())
+                    for (i in 0 until roots.length()) arr.put(roots.optString(i))
+                } catch (_: Exception) {}
+                o.put("candidates", arr)
+            }
+            return o.toString()
+        }
+
+        /** Choose a found folder (absolute path) as the direct root. */
+        @JavascriptInterface
+        fun setDirectRoot(path: String): Boolean {
+            val f = File(path)
+            if (!f.isDirectory || !f.canRead()) return false
+            prefs().edit().putString(PREF_DIRECT_ROOT, path).apply()
+            return true
+        }
+
+        /** Back to auto: forget the chosen direct root. */
+        @JavascriptInterface
+        fun clearDirectRoot() {
+            prefs().edit().remove(PREF_DIRECT_ROOT).apply()
+        }
+
+        /* ---- direct I/O: plain File reads, fast enough to feel instant ---- */
+
+        @JavascriptInterface
+        fun listFilesDirect(root: String): String {
+            return try {
+                val out = JSONArray()
+                walkDirect(File(root), "", out, 0)
+                out.toString()
+            } catch (e: Exception) { "[]" }
+        }
+
+        private fun walkDirect(dir: File, rel: String, out: JSONArray, depth: Int) {
+            if (depth > 12 || out.length() > 3000) return
+            val kids = try { dir.listFiles() } catch (_: Exception) { null } ?: return
+            for (k in kids) {
+                if (out.length() > 3000) return
+                val childRel = if (rel.isEmpty()) k.name else "$rel/${k.name}"
+                val o = JSONObject()
+                o.put("p", childRel)
+                o.put("s", try { k.length() } catch (_: Exception) { 0L })
+                o.put("m", try { k.lastModified() / 1000 } catch (_: Exception) { 0L })
+                out.put(o)
+                if (k.isDirectory) walkDirect(k, childRel, out, depth + 1)
+            }
+        }
+
+        @JavascriptInterface
+        fun readFileBase64Direct(root: String, path: String): String {
+            return try {
+                val bytes = File(root, path).readBytes()
+                Base64.encodeToString(bytes, Base64.NO_WRAP)
+            } catch (e: Exception) { "" }
+        }
+
+        @JavascriptInterface
+        fun statFilesDirect(root: String, pathsJson: String): String {
+            val out = JSONArray()
+            try {
+                val paths = JSONArray(pathsJson)
+                for (i in 0 until paths.length()) {
+                    val p = paths.optString(i, "")
+                    if (p.isEmpty()) continue
+                    val obj = JSONObject()
+                    obj.put("p", p)
+                    try {
+                        val f = File(root, p)
+                        obj.put("s", f.length())
+                        obj.put("m", f.lastModified() / 1000)
+                    } catch (e: Exception) { obj.put("s", 0L); obj.put("m", 0L) }
+                    out.put(obj)
+                }
+            } catch (e: Exception) { /* malformed input: empty result */ }
+            return out.toString()
+        }
+
+        /* ---- SAF fallback (SD-card folders, exotic locations) ---- */
+
+        /** Recursively list the SAF folder: JSON [{p, s, m}] of relative paths. */
         @JavascriptInterface
         fun listFiles(): String {
             val tree = saveTree ?: return "[]"
@@ -246,7 +478,7 @@ class MainActivity : AppCompatActivity() {
             return out.toString()
         }
 
-        /** BFS/DFS walk bounded so a mis-picked folder can't hang the app. */
+        /** SAF walk bounded so a mis-picked folder can't hang the app. */
         private fun walkTree(tree: Uri, parentDocId: String, rel: String, out: JSONArray, depth: Int) {
             if (depth > 10 || out.length() > 4000) return
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)

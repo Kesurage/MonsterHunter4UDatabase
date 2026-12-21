@@ -1,5 +1,14 @@
 # Changelog
 
+## Final Patch (MH4U Database 2.0)
+
+- **Save Status loads instantly now.** The root cause of the long hang: reading through Android's folder-picker API queries every file one by one. The app now reads the save the same way the 4u-native port itself does — with All files access (the port's own permission) and plain direct reads. It finds your save on its own (the port's shared <b>khorne-ports</b> folder, its exports, Checkpoint/Citra dumps — all recognized exactly as the port's own settings resolve folders) and opens it with zero picking. One permission grant, then everything is automatic and immediate. The old folder picker remains as a fallback for SD-card locations.
+- **"The game is open right now" is now read from the port's own in-use marker** (renewed every few minutes while the port runs, stamped closed on exit) instead of just checking the file exists.
+- **Title is MH4U Database 2.0** — the app's name, everywhere it appears.
+- **Armor Builder, checked against the game's real charm generation tables** (Athena's MH4U data, reverse-engineered from the game): no MH4U charm rolls more than +14 points or 3 slots, and high points make 3 slots rare but never impossible — the review now says exactly that instead of a made-up budget rule. Search results now also name the skill tier each set actually reaches (e.g. Attack 12 pts → Attack Up (S)).
+- **Verified end to end**: every solver result re-checked by hand in tests (jewels fit their slots, both skills truly reach 10, every piece is unisex, right hunter type and rank), and Save Status runs from folder detection to the screen in an automated test.
+
+
 ## 3.0 Patch 4
 
 - **Save Monitor is now Save Status** — same section, clearer name, everywhere (menu, route, headers).

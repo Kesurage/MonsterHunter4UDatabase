@@ -30,19 +30,66 @@ MHSave.pick = function (cb) {
   else cb(null);
 };
 
+/* how the save folder is reached: 'direct' reads it with plain file
+   access exactly as the 4u-native port does (its own permission and
+   folder layout), 'saf' is the storage-picker fallback, 'none' = not set */
+MHSave.mode = { type: 'none', root: null, granted: false };
+
 MHSave.list = function () {
-  var raw = (MHSave.native() === 'android') ? MHNative.listFiles() : mh4uPC.listFilesSync();
+  var raw;
+  if (MHSave.native() === 'android') {
+    raw = (MHSave.mode.type === 'direct') ? MHNative.listFilesDirect(MHSave.mode.root) : MHNative.listFiles();
+  } else { raw = mh4uPC.listFilesSync(); }
   try { return JSON.parse(raw); } catch (e) { return []; }
 };
 
 MHSave.read = function (p) {
-  var raw = (MHSave.native() === 'android') ? MHNative.readFileBase64(p) : mh4uPC.readFileBase64Sync(p);
+  var raw;
+  if (MHSave.native() === 'android') {
+    raw = (MHSave.mode.type === 'direct') ? MHNative.readFileBase64Direct(MHSave.mode.root, p) : MHNative.readFileBase64(p);
+  } else { raw = mh4uPC.readFileBase64Sync(p); }
   return raw ? MHSave._b64(raw) : null;
 };
 
 MHSave.stat = function (paths) {
-  var raw = (MHSave.native() === 'android') ? MHNative.statFiles(JSON.stringify(paths)) : mh4uPC.statFilesSync(JSON.stringify(paths));
+  var raw;
+  if (MHSave.native() === 'android') {
+    raw = (MHSave.mode.type === 'direct') ? MHNative.statFilesDirect(MHSave.mode.root, JSON.stringify(paths)) : MHNative.statFiles(JSON.stringify(paths));
+  } else { raw = mh4uPC.statFilesSync(JSON.stringify(paths)); }
   try { return JSON.parse(raw); } catch (e) { return []; }
+};
+
+/* decide how to reach the save: a direct root chosen before, the SAF
+   folder picked before, or neither — then find one on our own the way
+   the port's own settings do (khorne-ports, the port's folder, any
+   export or dump on the storage) */
+MHSave.init = function (cb) {
+  if (MHSave.native() !== 'android') { MHSave.mode.type = 'saf'; MHSave.refresh(); cb && cb(); return; }
+  var m = null;
+  try { m = JSON.parse(MHNative.getSaveMode()); } catch (e) {}
+  if (!m) { MHSave.mode.type = 'saf'; MHSave.refresh(); cb && cb(); return; }
+  MHSave.mode.granted = !!m.granted;
+  if (m.mode === 'direct' && m.root) {
+    MHSave.mode.type = 'direct'; MHSave.mode.root = m.root;
+    MHSave.refresh(); cb && cb(); return;
+  }
+  if (m.mode === 'saf') { MHSave.mode.type = 'saf'; MHSave.refresh(); cb && cb(); return; }
+  MHSave.mode.type = 'none'; MHSave.mode.root = null;
+  if (m.candidates && m.candidates.length && MHNative.setDirectRoot(m.candidates[0])) {
+    /* a save folder was found on its own: use it straight away */
+    MHSave.mode.type = 'direct'; MHSave.mode.root = m.candidates[0];
+    MHSave.refresh(); cb && cb(); return;
+  }
+  cb && cb();
+};
+
+/* forget the choice and look for the save again from scratch */
+MHSave.rescan = function (cb) {
+  if (MHSave.native() === 'android') {
+    try { MHNative.clearDirectRoot(); } catch (e) {}
+  }
+  MHSave.mode.type = 'none'; MHSave.mode.root = null;
+  MHSave.init(cb);
 };
 
 MHSave._b64 = function (s) {
@@ -146,17 +193,30 @@ MHSave.stop = function () {
   if (MHSave.timer) { clearInterval(MHSave.timer); MHSave.timer = null; }
 };
 
-/* game is running right now? (the 4u-native port marks its save folder) */
+/* game is running right now? the port rewrites its in-use marker every
+   few minutes while it has the save open and stamps closed= when it
+   leaves, so a marker is only live while fresh and not closed */
 MHSave.inUse = function () {
   if (!MHSave.files) return false;
-  var now = Date.now() / 1000;
+  var best = 0, bestClosed = 0;
   for (var i = 0; i < MHSave.files.length; i++) {
-    var p = MHSave.files[i].p;
-    if (p === '.mh4u-in-use' || p === 'mh4u-in-use.txt' || /(^|\/)(\.mh4u-in-use|mh4u-in-use\.txt)$/.test(p)) {
-      return true;
-    }
+    if (!/(^|\/)(\.mh4u-in-use|mh4u-in-use\.txt)$/.test(MHSave.files[i].p)) continue;
+    var txt = MHSave._text(MHSave.files[i].p);
+    var t = /time=(\d+)/.exec(txt), c = /closed=(\d+)/.exec(txt);
+    var tv = t ? parseInt(t[1], 10) : 0;
+    if (tv > best) { best = tv; bestClosed = c ? parseInt(c[1], 10) : 0; }
   }
-  return false;
+  if (!best) return false;
+  var now = Date.now() / 1000;
+  return bestClosed < best && (now - best) < 15 * 60;
+};
+
+MHSave._text = function (p) {
+  var b = MHSave.read(p);
+  if (!b) return '';
+  var out = '';
+  for (var i = 0; i < b.length && i < 512; i++) out += String.fromCharCode(b[i]);
+  return out;
 };
 
 /* ---------------------------------------------------------- the section */
@@ -170,7 +230,13 @@ Views.saves = function (view) {
     return;
   }
   view.innerHTML = loading();
-  MHSave.refresh(function () {
+  MHSave.init(function () {
+    if (MHSave.mode.type === 'none') {
+      view.innerHTML = noRootCard();
+      MHSave._bindNone(view);
+      return;
+    }
+    MHSave.refresh(function () {
     if (!MHSave.dataDirs.length) {
       view.innerHTML = '<div class="card"><div class="card-title">' + icon('book') + 'Save Status</div>' +
         '<div class="hint" style="margin-bottom:8px">No MH4U save data found in this folder yet.</div>' +
@@ -180,6 +246,7 @@ Views.saves = function (view) {
       return;
     }
     MHSave.loadMaps().then(function () { render(); });
+    });
   });
 
   function fmtTime(secs) {
@@ -230,15 +297,19 @@ Views.saves = function (view) {
     var dir = dirs[st.dir];
     var h = '';
 
-    /* folder + live status */
+    /* folder + live status: in direct mode the real absolute path */
+    var isDirect = MHSave.mode.type === 'direct';
     h += '<div class="card"><div class="card-title">' + icon('book') + 'Save Status</div>' +
-      '<div class="kv"><div class="k">Folder</div><div class="v small" style="word-break:break-all">' + esc(dir.dir || '(root)') + '</div></div>' +
+      '<div class="kv"><div class="k">Folder</div><div class="v small" style="word-break:break-all">' + (isDirect ? esc(MHSave.mode.root) : esc(dir.dir || '(root)')) + '</div></div>' +
+      (isDirect ? '<div class="kv"><div class="k">Source</div><div class="v gold">Read directly, like the port itself — found and opened with no picking.</div></div>' : '') +
       '<div class="kv"><div class="k">Region</div><div class="v">' + (dir.game === '00126100' ? 'Europe' : dir.game === '00126300' ? 'USA' : 'Auto') + '</div></div>' +
       (MHSave.inUse()
-        ? '<div class="kv"><div class="k">Status</div><div class="v gold">The 4u-native port has the game open — updates flow in live every 5s.</div></div>'
-        : '<div class="kv"><div class="k">Status</div><div class="v">Watching the folder — saves update here within 5 seconds.</div></div>') +
+        ? '<div class="kv"><div class="k">Status</div><div class="v gold">The 4u-native port has the game open right now — changes show up here live.</div></div>'
+        : '<div class="kv"><div class="k">Status</div><div class="v">Watching the folder — saves update here within seconds.</div></div>') +
       '<div style="display:-webkit-flex;display:flex;gap:8px;margin-top:10px">' +
-      '<button class="btn" id="sv-pick" style="-webkit-flex:1;flex:1">' + icon('search') + ' CHANGE FOLDER</button>' +
+      (isDirect
+        ? '<button class="btn" id="sv-scan" style="-webkit-flex:1;flex:1">' + icon('search') + ' LOOK AGAIN</button>'
+        : '<button class="btn" id="sv-pick" style="-webkit-flex:1;flex:1">' + icon('search') + ' CHANGE FOLDER</button>') +
       '<button class="btn ghost" id="sv-re" style="-webkit-flex:1;flex:1">' + icon('up') + ' RE-READ NOW</button></div></div>';
 
     /* slot tabs */
@@ -492,6 +563,17 @@ Views.saves = function (view) {
         };
       })(dirChips[dc]);
     }
+    var scan = document.getElementById('sv-scan');
+    if (scan) scan.onclick = function () {
+      view.innerHTML = loading();
+      MHSave.rescan(function () {
+        if (MHSave.mode.type === 'none') { view.innerHTML = noRootCard(); MHSave._bindNone(view); return; }
+        MHSave.refresh(function () {
+          if (!MHSave.dataDirs.length) { view.innerHTML = noRootCard(); MHSave._bindNone(view); return; }
+          MHSave.loadMaps().then(function () { render(); });
+        });
+      });
+    };
     var re = document.getElementById('sv-re');
     if (re) re.onclick = function () { MHSave.refresh(render); toast('Save re-read'); };
 
@@ -551,12 +633,51 @@ Views.saves = function (view) {
   }
 };
 
+/* the card shown when no save folder is set yet: either the storage
+   permission the 4u-native port itself uses is missing, or nothing was
+   found on the storage */
+function noRootCard() {
+  var g = MHSave.mode.granted;
+  var h = '<div class="card"><div class="card-title">' + icon('book') + 'Save Status</div>';
+  if (!g) {
+    h += '<div class="hint" style="margin-bottom:10px">Save Status reads your save folder the same way the <span class="gold">4u-native port</span> does — with direct access to the storage. Allow that once and it finds the save on its own: no folder picking, and it loads instantly.</div>' +
+      '<button class="btn gold" id="sv-grant" style="margin-top:6px">' + icon('lock') + ' ALLOW ACCESS TO STORAGE</button>' +
+      '<div class="hint" style="margin-top:10px">Come back after switching it on and tap <b>Re-check</b>.</div>';
+  } else {
+    h += '<div class="hint" style="margin-bottom:10px">No MH4U save was found on this device’s storage. Saves live in <span class="gold">khorne-ports/MH4U</span> (the port’s shared folder), in a folder you chose in the port, or in a Checkpoint/Citra dump. The port’s own private folder stays closed to other apps on Android 11+ — move the save to the shared khorne-ports folder or export it, then tap <b>Re-check</b>.</div>';
+  }
+  h += '<div style="display:-webkit-flex;display:flex;gap:8px;margin-top:10px">' +
+    '<button class="btn ghost" id="sv-recheck" style="-webkit-flex:1;flex:1">' + icon('up') + ' RE-CHECK</button>' +
+    '<button class="btn" id="sv-pick" style="-webkit-flex:1;flex:1">' + icon('search') + ' PICK A FOLDER</button></div>' +
+    '<div class="hint" style="margin-top:8px">Picking manually works anywhere — SD-card dumps included — but reading that way is slower.</div></div>';
+  return h;
+}
+
+MHSave._bindNone = function (view) {
+  var grant = view.querySelector('#sv-grant') || document.getElementById('sv-grant');
+  if (grant) grant.onclick = function () {
+    try { MHNative.requestAllFiles(); } catch (e) { toast('Not available here'); }
+  };
+  var recheck = view.querySelector('#sv-recheck') || document.getElementById('sv-recheck');
+  if (recheck) recheck.onclick = function () {
+    view.innerHTML = loading();
+    MHSave.rescan(function () { MH.go('#/saves'); MH.route(false); });
+  };
+  MHSave._bindPick(view);
+};
+
 MHSave._bindPick = function (view) {
   var b = view.querySelector('#sv-pick') || document.getElementById('sv-pick');
   if (!b) return;
   b.onclick = function () {
     MHSave.pick(function (res) {
       if (res === 'ok' || res === 'cancel') {
+        /* a folder picked by hand becomes the source: drop any direct root */
+        if (res === 'ok') {
+          try { MHNative.clearDirectRoot(); } catch (e) {}
+          MHSave.mode.type = 'saf';
+          MHSave.mode.root = null;
+        }
         MHSave.refresh(function () {
           if (res === 'ok') toast('Save folder set');
           MH.go('#/saves'); MH.route(false);

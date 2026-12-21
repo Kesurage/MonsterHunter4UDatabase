@@ -195,7 +195,7 @@ document.getElementById('search-close').onclick = closeSearch;
 /* ============================================================ router */
 
 var ROUTES = [
-  [/^#?\/?$/, function (v) { Views.home(v); }, 'MH4U DATABASE 3.0', false],
+  [/^#?\/?$/, function (v) { Views.home(v); }, 'MH4U DATABASE 2.0', false],
   [/^#\/monsters$/, function (v) { Views.monsters(v); }, 'MONSTER COMPENDIUM', true],
   [/^#\/monster\/(\d+)$/, function (v, m) { Views.monster(v, m[1]); }, 'MONSTER', true],
   [/^#\/weapons$/, function (v) { Views.weapons(v); }, 'WEAPON FORGE', true],

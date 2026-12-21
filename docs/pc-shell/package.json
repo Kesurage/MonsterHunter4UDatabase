@@ -1,8 +1,8 @@
 {
  "name": "mh4u-database",
- "productName": "MH4U Database 3.0",
+ "productName": "MH4U Database 2.0",
  "version": "3.0.4",
- "description": "MH4U Database 3.0 (Patch 4) \u2014 experimental PC build",
+ "description": "MH4U Database 2.0 \u2014 experimental PC build",
  "main": "main.js",
  "author": "Community remake of kamegami13's MH4U Database",
  "license": "MIT"

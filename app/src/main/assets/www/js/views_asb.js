@@ -345,8 +345,21 @@ function asbResultHTML(res, idx, st) {
     }
     totals[res.skills[s]] = t + jewelPts;
   }
+  /* the tier actually reached, straight from the skill tree's thresholds */
+  var treeByName2 = {};
+  var allTrees = DB._vals.skills;
+  for (var at = 0; at < allTrees.length; at++) treeByName2[allTrees[at].name] = allTrees[at];
   var act = [];
-  for (var tn in totals) act.push(esc(tn) + ' <span class="gold">' + totals[tn] + ' pts</span>');
+  for (var tn in totals) {
+    var actTier = null;
+    var tTree = treeByName2[tn];
+    if (tTree) {
+      for (var as = tTree.sk.length - 1; as >= 0; as--) {
+        if (totals[tn] >= tTree.sk[as].pts) { actTier = tTree.sk[as]; break; }
+      }
+    }
+    act.push(esc(tn) + ' <span class="gold">' + totals[tn] + ' pts' + (actTier ? ' \u2192 ' + esc(actTier.name) : '') + '</span>');
+  }
   h += '<div class="kv" style="margin-top:8px"><div class="k">Activated</div><div class="v">' + act.join(' \u00B7 ') + '</div></div>';
   h += '<button class="btn" data-saveres="' + idx + '" style="width:100%;margin-top:10px">' + icon('star') + ' SAVE TO BUILDER</button></div>';
   return h;
@@ -446,14 +459,14 @@ function asbValidate(st, t) {
     }
   }
 
-  /* talisman sanity: 3 slots max, and the real charm tables trade points
-     against slots — a +14 three-slot charm simply does not exist */
+  /* talisman sanity, from the game's own charm generation tables: no charm
+     rolls past +14 points or 3 slots, and higher points make slots harder
+     to roll — but a 3-slot high-point charm stays possible, just rare */
   if (st.talSkill) {
-    var budget = (st.talPts || 0) + (st.talSlots || 0) * 2;
-    if ((st.talSlots || 0) > 3 || (st.talPts || 0) > 14 || budget > 14) {
-      fatal.push({ ic: 'x', txt: 'Impossible talisman: +' + st.talPts + ' points with ' + (st.talSlots || 0) + ' slots is beyond every charm table (max +14, points trade against slots).' });
-    } else if ((st.talPts || 0) >= 13 && (st.talSlots || 0) >= 1) {
-      warn.push({ ic: 'info', txt: 'A +' + st.talPts + ' / ' + st.talSlots + '-slot talisman is beyond any known charm — verify it exists.' });
+    if ((st.talPts || 0) > 14 || (st.talSlots || 0) > 3) {
+      fatal.push({ ic: 'x', txt: 'Impossible talisman: no MH4U charm table rolls more than +14 points or more than 3 slots.' });
+    } else if ((st.talPts || 0) >= 10 && (st.talSlots || 0) >= 3) {
+      warn.push({ ic: 'info', txt: 'A +' + st.talPts + ' / 3-slot talisman is real but rare — points that high roll 3 slots only about one charm in eleven.' });
     }
   }
 
