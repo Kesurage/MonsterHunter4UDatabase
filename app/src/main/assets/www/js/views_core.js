@@ -43,7 +43,7 @@ Views.home = function (view) {
     ['items', 'Items & Combining', 'Materials, source tracing and recipes', 'bag', 'icons_items/Liquid-Green.png'],
     ['combining', 'Item Combining Book', 'Every recipe with success rates', 'craft', 'icons_items/Book-Blue.png'],
     ['quests', 'Quests', 'Caravan, Guild Hall, Events and Arena by rank', 'scroll', 'icons_items/Ticket-Gold.png'],
-    ['saves', 'Save Monitor', 'Track your real save: progress, box and records', 'book', 'icons_items/Book-White.png']
+    ['saves', 'Save Status', 'Track your real save: progress, box and records', 'book', 'icons_items/Book-White.png']
   ]);
 
   h += menuList('World', [

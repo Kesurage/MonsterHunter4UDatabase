@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0 Patch 4
+
+- **Save Monitor is now Save Status** — same section, clearer name, everywhere (menu, route, headers).
+- **Weapon usage fixed**: the guild card’s weapon-use arrays follow the game’s weapon numbering, where heavy bowgun comes before light bowgun (the game’s numbering skips 5, as the 4u-native port’s own source documents and the verified MHGU save editor’s storage list confirms). The two bowgun classes were swapped before — hunt counts now land on the right weapon.
+- **Verified end to end**: the whole section now renders from the native bridge through decryption to the screen in an automated test — folder detection, both regions, hunter card, gear, quests, box, records, ranch.
+- **New icons**: the title banner now carries the Rathalos emblem, and the bottom navigation bar uses real Monster Hunter icons — Hunter’s Map (Home), Rathalos (Monsters), Great Sword (Weapons), chest armor (Armor), quest Ticket (Quests) and the Guild book (More).
+- **Information audit across the whole app**: cross-checked every quest-to-monster, quest-to-item, component, decoration, armor-skill, combining and wyporium reference plus every icon path in the database — all resolve. Removed 60 nameless empty event quest rows, fixed the quest link fallback, and the arena counter no longer shows a misleading total (the arena board mixes fixed and rotating challenge quests). Region labels confirmed against the port’s own source (USA 00126300, Europe 00126100).
+- **New signing key**: the original build key was lost with the build sandbox. Patch 4 is signed with a new keystore, so installing it over 3.0 / Patch 1-3 needs a one-time uninstall first. Your game save lives in the 4u-native port's own folder, so nothing is lost — just pick the save folder again in Save Status.
+
+- **Version strings**: the app still said “MH4U Database 2.0” in the title bar, splash and browser title — now 3.0 everywhere.
+
+
 ## 3.0 Patch 3
 
 - **App logo restored**: the launcher icon and the title-bar emblem are back to the previous logo; the Home section rows keep their real in-game MH4U icons.

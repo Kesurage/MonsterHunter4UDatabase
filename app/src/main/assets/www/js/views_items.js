@@ -294,7 +294,7 @@ Views.quests = function (view) {
       }
 
       for (var i = 0; i < quests.length; i++) {
-        if (quests[i].hub === filter.hub) list.push(quests[i]);
+        if (quests[i].hub === filter.hub && quests[i].name) list.push(quests[i]);
       }
       /* group quests under their star rank, like the original app's expandable list */
       var byStars = {};

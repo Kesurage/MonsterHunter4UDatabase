@@ -3,7 +3,7 @@
    Forte descriptions follow the in-game Monster Hunter 4 Ultimate texts. */
 'use strict';
 
-/* forte reference used by the Save Monitor's ranch roster too */
+/* forte reference used by the Save Status's ranch roster too */
 var PALICO_FORTES = {
   'Leadership': {
     desc: 'Focuses on commanding the team: a Leadership main palico learns extra moves from 1st Stringers who share its forte, and it keeps the whole team fighting together.',
@@ -103,7 +103,7 @@ Views.palicoes = function (view) {
 
   /* live roster shortcut */
   h += '<div class="card"><div class="card-title">' + icon('book') + 'Your Ranch</div>' +
-    '<div class="hint">The Save Monitor reads your actual save and lists every palico you own \u2014 main, stringers and reserves \u2014 with fortes, enthusiasm, experience and current status. Open it from the Home menu: <span class="inline-link" data-goto="#/saves">Save Monitor</span>.</div></div>';
+    '<div class="hint">The Save Status reads your actual save and lists every palico you own \u2014 main, stringers and reserves \u2014 with fortes, enthusiasm, experience and current status. Open it from the Home menu: <span class="inline-link" data-goto="#/saves">Save Status</span>.</div></div>';
 
   view.innerHTML = h;
 

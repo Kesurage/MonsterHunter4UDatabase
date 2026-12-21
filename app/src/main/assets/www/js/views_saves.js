@@ -1,4 +1,4 @@
-/* MH4U Database 3.0 — Save Monitor: point the app at your real save folder
+/* MH4U Database 3.0 — Save Status: point the app at your real save folder
    (the 4u-native port's folder, a Checkpoint/JKSM dump, or a Citra/Azahar
    user folder) and it decrypts user1..3 and tracks hunter, gear, quest
    progress, the item box, weapon usage and hunting records live.
@@ -165,14 +165,14 @@ Views.saves = function (view) {
   var plat = MHSave.native();
   var st = MH.state.savesSel || (MH.state.savesSel = { dir: null, slot: 1 });
   if (!plat) {
-    view.innerHTML = '<div class="card"><div class="card-title">' + icon('book') + 'Save Monitor</div>' +
-      '<div class="hint">The Save Monitor needs the Android app or the PC build — it reads your real save folder.</div></div>';
+    view.innerHTML = '<div class="card"><div class="card-title">' + icon('book') + 'Save Status</div>' +
+      '<div class="hint">The Save Status needs the Android app or the PC build — it reads your real save folder.</div></div>';
     return;
   }
   view.innerHTML = loading();
   MHSave.refresh(function () {
     if (!MHSave.dataDirs.length) {
-      view.innerHTML = '<div class="card"><div class="card-title">' + icon('book') + 'Save Monitor</div>' +
+      view.innerHTML = '<div class="card"><div class="card-title">' + icon('book') + 'Save Status</div>' +
         '<div class="hint" style="margin-bottom:8px">No MH4U save data found in this folder yet.</div>' +
         '<div class="kv"><div class="k">Expected</div><div class="v">A folder containing <span class="gold">sdmc/Nintendo 3DS/…/title/00040000/00126300/data/00000001/</span> — the 4u-native port\u2019s save folder, a Checkpoint/JKSM dump or a Citra/Azahar user folder.</div></div>' +
         '<button class="btn gold" id="sv-pick" style="margin-top:10px">' + icon('search') + ' CHOOSE ANOTHER FOLDER</button></div>';
@@ -231,7 +231,7 @@ Views.saves = function (view) {
     var h = '';
 
     /* folder + live status */
-    h += '<div class="card"><div class="card-title">' + icon('book') + 'Save Monitor</div>' +
+    h += '<div class="card"><div class="card-title">' + icon('book') + 'Save Status</div>' +
       '<div class="kv"><div class="k">Folder</div><div class="v small" style="word-break:break-all">' + esc(dir.dir || '(root)') + '</div></div>' +
       '<div class="kv"><div class="k">Region</div><div class="v">' + (dir.game === '00126100' ? 'Europe' : dir.game === '00126300' ? 'USA' : 'Auto') + '</div></div>' +
       (MHSave.inUse()
@@ -261,7 +261,7 @@ Views.saves = function (view) {
     } else {
       var hu = MH4U.parseUser(dec.data);
       var quests = DB._vals.quests;
-      var arena = DB._vals.arena || [];
+      var arena = DB._vals.arena || [];  /* arena.json: 16 fixed + challenge quests */
       var tier = hunterTier(hu);
 
       /* totals per category from the quest database */
@@ -333,7 +333,7 @@ Views.saves = function (view) {
         '<div class="stat"><div class="s-v">' + totalDone + '</div><div class="s-l">Quests Cleared</div></div>' +
         '<div class="stat"><div class="s-v">' + hu.awards + '</div><div class="s-l">Card Awards</div></div>' +
         (hu.guildQuestLevels.length ? '<div class="stat"><div class="s-v">' + Math.max.apply(null, hu.guildQuestLevels) + '</div><div class="s-l">Top GQ Lv</div></div>' : '') +
-        '<div class="stat"><div class="s-v">' + hu.quests.arena + '/' + arena.length + '</div><div class="s-l">Arena</div></div></div>' +
+        '<div class="stat"><div class="s-v">' + hu.quests.arena + '</div><div class="s-l">Arena Cleared</div></div></div>' +
         bar('Caravan (low)', hu.quests.caravanLow, totals.caravanLow) +
         bar('Caravan (high)', hu.quests.caravanHigh, totals.caravanHigh) +
         bar('Guild Hall (low)', hu.quests.guildLow, totals.guildLow) +
@@ -354,7 +354,7 @@ Views.saves = function (view) {
             '<div class="wk-bar"><div class="wk-fill" style="-webkit-transform:scaleX(' + (maxUse ? U.n / maxUse : 0) + ');transform:scaleX(' + (maxUse ? U.n / maxUse : 0) + ');background:var(--gold)"></div></div></div>' +
             '<div class="r-side">' + U.n + '<br><span class="muted small">hunts</span></div></li>';
         }
-        h += '</ul><div class="hint" style="margin-top:6px">Hunt counts across caravan, guild hall and arena, listed in the game\u2019s internal weapon order.</div></div>';
+        h += '</ul><div class="hint" style="margin-top:6px">Hunt counts across caravan, guild hall and arena, listed in the game\u2019s own weapon order (heavy bowgun before light bowgun, as the game numbers them).</div></div>';
       }
 
       /* item box + pouch */
@@ -471,7 +471,7 @@ Views.saves = function (view) {
       }
     }
 
-    h += '<div class="card"><div class="hint">The Save Monitor is read-only — it can never corrupt your save. Supported layouts: the <span class="gold">4u-native</span> port\u2019s save folder (default, khorne-ports, or any folder you chose in-game), Checkpoint/JKSM decrypted dumps, and Citra/Azahar user folders. Encrypted raw .sav dumps can\u2019t be read.</div></div>';
+    h += '<div class="card"><div class="hint">The Save Status is read-only — it can never corrupt your save. Supported layouts: the <span class="gold">4u-native</span> port\u2019s save folder (default, khorne-ports, or any folder you chose in-game), Checkpoint/JKSM decrypted dumps, and Citra/Azahar user folders. Encrypted raw .sav dumps can\u2019t be read.</div></div>';
 
     view.innerHTML = h;
     MHSave._bindPick(view);

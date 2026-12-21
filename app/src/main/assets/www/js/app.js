@@ -71,7 +71,7 @@ MH.monsterLink = function (id) {
 };
 MH.questLink = function (id) {
   var q = DB.byId('quests', id);
-  return '<span class="inline-link" data-goto="#/quest/' + id + '">' + esc(q ? q.name : 'Quest ' + id) + '</span>';
+  return '<span class="inline-link" data-goto="#/quest/' + id + '">' + esc(q && q.name ? q.name : 'Quest ' + id) + '</span>';
 };
 MH.locLink = function (id) {
   var l = DB.byId('locations', id);
@@ -195,7 +195,7 @@ document.getElementById('search-close').onclick = closeSearch;
 /* ============================================================ router */
 
 var ROUTES = [
-  [/^#?\/?$/, function (v) { Views.home(v); }, 'MH4U DATABASE 2.0', false],
+  [/^#?\/?$/, function (v) { Views.home(v); }, 'MH4U DATABASE 3.0', false],
   [/^#\/monsters$/, function (v) { Views.monsters(v); }, 'MONSTER COMPENDIUM', true],
   [/^#\/monster\/(\d+)$/, function (v, m) { Views.monster(v, m[1]); }, 'MONSTER', true],
   [/^#\/weapons$/, function (v) { Views.weapons(v); }, 'WEAPON FORGE', true],
@@ -222,7 +222,7 @@ var ROUTES = [
   [/^#\/favorites$/, function (v) { Views.favorites(v); }, 'FAVORITES', true],
   [/^#\/settings$/, function (v) { Views.settings(v); }, 'SETTINGS', true],
   [/^#\/challenge$/, function (v) { Views.challenge(v); }, 'CHALLENGE BOARD', true],
-  [/^#\/saves$/, function (v) { Views.saves(v); }, 'SAVE MONITOR', true],
+  [/^#\/saves$/, function (v) { Views.saves(v); }, 'SAVE STATUS', true],
   [/^#\/palicoes$/, function (v) { Views.palicoes(v); }, 'PALICOES', true],
   [/^#\/more$/, function (v) { Views.more(v); }, 'MORE', true]
 ];

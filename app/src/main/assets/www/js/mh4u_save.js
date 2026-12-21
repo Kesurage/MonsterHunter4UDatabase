@@ -183,10 +183,12 @@ var MH4U = (function () {
     15: 'Gunlance', 16: 'Bow', 17: 'Dual Blades', 18: 'Hunting Horn',
     19: 'Insect Glaive', 20: 'Charge Blade'
   };
-  /* internal weapon enum order (type byte 7-20) — the order the guild
-     card's weapon-use arrays and the game engine use */
+  /* the weapon-class order of the guild card's usage arrays. The port's own
+     source documents the game numbering (4 heavy bowgun, no 5, 6 light
+     bowgun) and the verified MHGU editor's storage list agrees: heavy
+     bowgun comes BEFORE light bowgun here, unlike the equipment type enum */
   var WEAPON_ENUM_ORDER = ['Great Sword', 'Sword and Shield', 'Hammer', 'Lance',
-    'Light Bowgun', 'Heavy Bowgun', 'Long Sword', 'Switch Axe', 'Gunlance',
+    'Heavy Bowgun', 'Light Bowgun', 'Long Sword', 'Switch Axe', 'Gunlance',
     'Bow', 'Dual Blades', 'Hunting Horn', 'Insect Glaive', 'Charge Blade'];
 
   /* armor type byte -> armor slot */

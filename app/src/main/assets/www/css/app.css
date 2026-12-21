@@ -228,6 +228,7 @@ body.no-anim .wk-fill, body.no-anim .pb-fill { -webkit-transition: none; transit
   -webkit-transition: color .15s, background .15s, transform .1s; transition: color .15s, background .15s, transform .1s;
 }
 .nav-item .ic { width: 21px; height: 21px; margin-bottom: 3px; }
+.nav-item img.nav-ic { width: 22px; height: 22px; margin-bottom: 3px; object-fit: contain; }
 .nav-item.active { color: var(--gold); border-top-color: var(--crimson-hi); background: linear-gradient(rgba(176,58,44,.22), rgba(176,58,44,.05)); }
 .nav-item:active { color: var(--gold);  background: #3a2a1a; }
 
