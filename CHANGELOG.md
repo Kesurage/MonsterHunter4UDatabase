@@ -1,5 +1,15 @@
 # Changelog
 
+## Update 1 (MH4U Database 2.0)
+
+- **Save Status reads the save correctly now.** The whole hunting-record table was rebuilt: the save's 83 monster-log slots are the game's 83 large-monster species in the game's own order (verified against the community save-format documentation and the classic editor's source) — the old 68-species list with a guess at the tail slots was wrong, and records could show against the wrong monster. Weapon usage now follows the game's equipment-type order (Light Bowgun before Heavy Bowgun, as the game itself numbers them) instead of a made-up order. Play time reads the guild card's own counter.
+- **Save Status loads fast, and no longer hangs.** Two root causes fixed: reading through Android's folder-picker API (which queries every file one by one) and a storage scan that ran on the UI bridge. The scan now runs in the background and caches, and a folder picked before is converted automatically to a direct read. A second bug — the in-use marker — was misread too: it now follows the port's own fresh/closed rules.
+- **Quest pages: the Unstable badge showed on nearly every monster** (a "no" flag was read as "yes"). Now only genuinely unstable appearances are marked. Quest ranks (the star sections) are collapsible — tap a header to fold it, and the fold is remembered.
+- **Filters everywhere.** The weapon list gains element / rank / final-form / slot filters, the monster list gains large-vs-small, the armor list gains rank (Low / High / G), and the quest boards already had hub filters.
+- **Insect Glaive: the simulator and guide grew.** New feeding-economics page (what each nectar tier really costs), a fourth final-form target (the maxed "Super Kinsect" 114/60/150), and the evolution panel now says what is still reachable with the growth points that remain.
+- **Data corrections.** Bows stored their affinity as text (now numbers), one weapon carried a stray untranslated placeholder in its upgrade cost, and the whole database passed a fresh integrity audit — every cross-reference between quests, monsters, locations, items, armor, decorations and skills checks out.
+
+
 ## Final Patch (MH4U Database 2.0)
 
 - **Save Status loads instantly now.** The root cause of the long hang: reading through Android's folder-picker API queries every file one by one. The app now reads the save the same way the 4u-native port itself does — with All files access (the port's own permission) and plain direct reads. It finds your save on its own (the port's shared <b>khorne-ports</b> folder, its exports, Checkpoint/Citra dumps — all recognized exactly as the port's own settings resolve folders) and opens it with zero picking. One permission grant, then everything is automatic and immediate. The old folder picker remains as a fallback for SD-card locations.

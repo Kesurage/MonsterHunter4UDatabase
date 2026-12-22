@@ -67,6 +67,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private var saveTree: Uri? = null
+    private var scanCache: String? = null   // last background scan result (JSON array)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -326,7 +327,11 @@ class MainActivity : AppCompatActivity() {
             return out.toString()
         }
 
-        /** Everything the web layer needs to decide, in one call. */
+        /** Everything the web layer needs to decide, in one call. This is
+         *  FAST: it never scans. A folder picked before through the system
+         *  picker is migrated on the spot to a direct root (reading through
+         *  the picker queries every file one by one and is far slower), and
+         *  new scans run in the background via scanAsync(). */
         @JavascriptInterface
         fun getSaveMode(): String {
             val o = JSONObject()
@@ -338,18 +343,61 @@ class MainActivity : AppCompatActivity() {
                 if (f.isDirectory && f.canRead()) mode = "direct"
                 else prefs().edit().remove(PREF_DIRECT_ROOT).apply()
             }
-            if (mode == "none" && saveTree != null) mode = "saf"
-            o.put("mode", mode)
-            if (mode == "direct") o.put("root", saved)
-            if (mode == "none") {
-                val arr = JSONArray()
-                try {
-                    val roots = JSONArray(directRoots())
-                    for (i in 0 until roots.length()) arr.put(roots.optString(i))
-                } catch (_: Exception) {}
-                o.put("candidates", arr)
+            if (mode == "none" && saveTree != null) {
+                mode = if (try { migrateSafTree() } catch (_: Exception) { false }) "direct" else "saf"
             }
+            o.put("mode", mode)
+            if (mode == "direct") o.put("root", prefs().getString(PREF_DIRECT_ROOT, null))
             return o.toString()
+        }
+
+        /** Convert a previously picked SAF folder into a direct root: the
+         *  picker's document id "primary:<path>" maps to the primary
+         *  storage, which All files access can read directly. */
+        private fun migrateSafTree(): Boolean {
+            if (!allFilesAccess()) return false
+            val tree = saveTree ?: return false
+            val docId = try { DocumentsContract.getTreeDocumentId(tree) } catch (_: Exception) { return false }
+            if (!docId.startsWith("primary:") || docId.length <= "primary:".length) return false
+            val dir = File(Environment.getExternalStorageDirectory(), docId.substring("primary:".length))
+            if (!dir.isDirectory || !dir.canRead()) return false
+            val resolved = resolveCandidate(dir) ?: return false
+            return setDirectRoot(resolved.absolutePath)
+        }
+
+        /* ---- background scanning: never on the bridge thread ---- */
+
+        /** Look for save folders in the background and hand the result to
+         *  MHSave._onScan(jsonArrayString) on the UI thread. The result is
+         *  cached for the app's run, so opening the section again is
+         *  instant; rescanAsync() clears the cache. */
+        @JavascriptInterface
+        fun scanAsync() {
+            scanCache?.let { pushScan(it); return }
+            Thread {
+                val result = try { directRoots() } catch (e: Exception) { "[]" }
+                if (allFilesAccess()) scanCache = result
+                pushScan(result)
+            }.start()
+        }
+
+        /** A re-check after a change (permission granted, save exported):
+         *  forget the cached scan and look again. */
+        @JavascriptInterface
+        fun rescanAsync() {
+            scanCache = null
+            scanAsync()
+        }
+
+        private fun pushScan(json: String) {
+            val payload = JSONObject.quote(json)
+            runOnUiThread {
+                try {
+                    webView.evaluateJavascript(
+                        "if(window.MHSave&&MHSave._onScan)MHSave._onScan($payload)", null
+                    )
+                } catch (_: Exception) {}
+            }
         }
 
         /** Choose a found folder (absolute path) as the direct root. */

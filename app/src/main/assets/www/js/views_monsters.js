@@ -34,6 +34,10 @@ Views.monsters = function (view, params) {
     var TYPES = monsterTypeOrder(mons);
 
     var h = '<div class="searchbar">' + icon('search') + '<input id="m-search" type="text" placeholder="Search monsters…"></div>' +
+      '<div class="chip-row" id="m-size">' +
+      '<span class="chip small active" data-sz="all">ALL</span>' +
+      '<span class="chip small" data-sz="large">LARGE MONSTERS</span>' +
+      '<span class="chip small" data-sz="small">SMALL MONSTERS</span></div>' +
       '<div class="chip-row" id="m-chips">' +
       '<span class="chip active" data-f="All">All</span>';
     for (var t = 0; t < TYPES.length; t++) {
@@ -45,12 +49,24 @@ Views.monsters = function (view, params) {
     var body = document.getElementById('m-body');
     var chips = document.getElementById('m-chips');
     var input = document.getElementById('m-search');
+    filter.size = 'all';
+    var sizeRow = document.getElementById('m-size');
+    sizeRow.onclick = function (e) {
+      var t = e.target;
+      if (!t.getAttribute || !t.getAttribute('data-sz')) return;
+      filter.size = t.getAttribute('data-sz');
+      var cs = sizeRow.querySelectorAll('.chip');
+      for (var i = 0; i < cs.length; i++) cs[i].classList.toggle('active', cs[i] === t);
+      render();
+    };
 
     function render() {
       /* group by class, then family — one row per family, full detail on tap */
       var byType = {};
       for (var i = 0; i < mons.length; i++) {
         var m = mons[i];
+        if (filter.size === 'large' && m.id < 24) continue;
+        if (filter.size === 'small' && m.id >= 24) continue;
         if (filter.type !== 'All' && m.type !== filter.type) continue;
         if (filter.q) {
           var hay = m.name.toLowerCase() + ' ' + m.fam.toLowerCase() + ' ' + m.type.toLowerCase();

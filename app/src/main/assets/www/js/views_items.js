@@ -307,6 +307,7 @@ Views.quests = function (view) {
       for (var k in byStars) starKeys.push(parseInt(k, 10));
       starKeys.sort(function (a, b) { return a - b; });
 
+      var closed = MH.state.qclosed || (MH.state.qclosed = {});
       for (var sk = 0; sk < starKeys.length; sk++) {
         var group = byStars[starKeys[sk]];
         var keyCount = 0, urgentCount = 0;
@@ -314,8 +315,14 @@ Views.quests = function (view) {
           if (group[g2].type === 'Key') keyCount++;
           if (group[g2].type === 'Urgent') urgentCount++;
         }
-        out += '<div class="section-h" style="margin:14px 0 8px">' + starTitle(filter.hub, starKeys[sk]) +
+        var gkey = filter.hub + '-' + starKeys[sk];
+        var isClosed = !!closed[gkey] && !filter.q;
+        out += '<div class="section-h qg-toggle" data-gkey="' + gkey + '" style="margin:14px 0 8px;cursor:pointer">' +
+          '<span style="display:inline-block;width:14px;color:#b09a72">' + (isClosed ? '\u25B6' : '\u25BC') + '</span>' +
+          starTitle(filter.hub, starKeys[sk]) +
+          '<span class="muted small" style="margin-left:6px">' + group.length + '</span>' +
           '<span class="section-h-line"></span></div>';
+        if (isClosed) continue;
         out += '<ul class="row-list">';
         for (var l = 0; l < group.length; l++) {
           var q = group[l];
@@ -339,6 +346,17 @@ Views.quests = function (view) {
       }
       if (!out) out = '<div class="card"><div class="hint">No quests match.</div></div>';
       listEl.innerHTML = out;
+      /* tap a rank header to fold or unfold it (kept across visits) */
+      var heads = listEl.querySelectorAll('.qg-toggle');
+      for (var h2 = 0; h2 < heads.length; h2++) {
+        heads[h2].onclick = function (e) {
+          e.stopPropagation();
+          var k = this.getAttribute('data-gkey');
+          MH.state.qclosed[k] = !MH.state.qclosed[k];
+          MH.save();
+          render();
+        };
+      }
     }
 
     document.getElementById('q-hubs').onclick = function (e) {
@@ -419,7 +437,7 @@ Views.quest = function (view, id) {
         slotImg(monsterIcon(mst), '', 'claw') +
         '<div class="r-main"><div class="r-name">' + esc(mst.name) + '</div>' +
         '<div class="r-sub">' + esc(mst.type) + '</div></div>' +
-        (q.mons[mm].uns ? '<span class="badge unstable">Unstable</span>' : '') + '<span class="r-arrow">\u25B6</span></li>';
+        (q.mons[mm].uns === 'yes' ? '<span class="badge unstable">Unstable</span>' : '') + '<span class="r-arrow">\u25B6</span></li>';
     }
     h += '</ul></div>';
   }

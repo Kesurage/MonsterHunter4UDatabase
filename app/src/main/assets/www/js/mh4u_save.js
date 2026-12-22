@@ -183,12 +183,12 @@ var MH4U = (function () {
     15: 'Gunlance', 16: 'Bow', 17: 'Dual Blades', 18: 'Hunting Horn',
     19: 'Insect Glaive', 20: 'Charge Blade'
   };
-  /* the weapon-class order of the guild card's usage arrays. The port's own
-     source documents the game numbering (4 heavy bowgun, no 5, 6 light
-     bowgun) and the verified MHGU editor's storage list agrees: heavy
-     bowgun comes BEFORE light bowgun here, unlike the equipment type enum */
+  /* the weapon-class order of the guild card's usage arrays: the game's own
+     equipment type enum, 7..20 (the port's weapon_names.cpp reads the
+     classes' files in exactly this order: Lsword, Sword, Hammer, Lance,
+     Light, Heavy, Lsword2, Axe, Lance2, Bow, Wsword, Hammer2, Rod, Gaxe) */
   var WEAPON_ENUM_ORDER = ['Great Sword', 'Sword and Shield', 'Hammer', 'Lance',
-    'Heavy Bowgun', 'Light Bowgun', 'Long Sword', 'Switch Axe', 'Gunlance',
+    'Light Bowgun', 'Heavy Bowgun', 'Long Sword', 'Switch Axe', 'Gunlance',
     'Bow', 'Dual Blades', 'Hunting Horn', 'Insect Glaive', 'Charge Blade'];
 
   /* armor type byte -> armor slot */
@@ -285,9 +285,11 @@ var MH4U = (function () {
       hr: u32(d, O.hr),
       hrp: u32(d, O.hrp),
       funds: u32(d, O.funds),
-      /* play time is stored in SECONDS (both the character counter and the
-         guild card copy) — same convention across the 3DS Monster Hunters */
-      playSeconds: u32(d, O.playG) + u32(d, O.play4),
+      /* play time, in SECONDS (same convention across the 3DS Monster Hunters).
+         The guild card's own counter is what the game shows on the card;
+         the character section keeps one counter per game version (MH4G and
+         MH4) and is the fallback */
+      playSeconds: u32(d, c.playtime) || (u32(d, O.playG) + u32(d, O.play4)),
       caravanPts: u32(d, O.caravanPts),
       cardName: utf16(d, c.name, 24),
       cardHr: u16(d, c.hr),
@@ -324,11 +326,11 @@ var MH4U = (function () {
     }
     h.weaponUse.sort(function (a, b) { return b.n - a.n; });
 
-    /* monster log: 83 slots of 10 bytes. Slots 0-67 follow the in-game
-       monster book order (verified against community hunting-log parsers);
-       the tail slots hold the rare variants and apex species.
-       Entry: kills u16, captures u16, largest u16, smallest u16,
-       big-crown u8 (1 silver, 2 gold), small-crown u8 (1 mini). */
+    /* monster log: 83 slots of 10 bytes, one per large monster in the
+       game's own monster table order (the app's monster ids 24..106 are
+       exactly those 83 species in that order). Entry: kills u16,
+       captures u16, largest u16, smallest u16, big-crown u8 (1 silver,
+       2 gold), small-crown u8 (1 mini). */
     for (var m = 0; m < 83; m++) {
       var mo = c.monsterLog + m * 10;
       var k = u16(d, mo), cap = u16(d, mo + 2);

@@ -74,12 +74,33 @@ MHSave.init = function (cb) {
     MHSave.refresh(); cb && cb(); return;
   }
   if (m.mode === 'saf') { MHSave.mode.type = 'saf'; MHSave.refresh(); cb && cb(); return; }
+  /* nothing chosen yet: with access granted, the bridge looks for the save
+     in the background (it never blocks on the bridge thread) and calls
+     MHSave._onScan with what it found */
   MHSave.mode.type = 'none'; MHSave.mode.root = null;
-  if (m.candidates && m.candidates.length && MHNative.setDirectRoot(m.candidates[0])) {
-    /* a save folder was found on its own: use it straight away */
-    MHSave.mode.type = 'direct'; MHSave.mode.root = m.candidates[0];
-    MHSave.refresh(); cb && cb(); return;
+  MHSave._afterScan = cb;
+  if (MHSave.mode.granted) {
+    try { MHNative.scanAsync(); return; } catch (e) {}
   }
+  cb && cb();
+};
+
+/* the bridge's background scan came back (a JSON array of folder paths) */
+MHSave._onScan = function (rootsJson) {
+  var roots = [];
+  try { roots = JSON.parse(rootsJson); } catch (e) {}
+  if (roots.length) {
+    var pick = roots[0];
+    var ok = false;
+    try { ok = MHNative.setDirectRoot(pick); } catch (e) {}
+    if (ok) {
+      MHSave.mode.type = 'direct'; MHSave.mode.root = pick;
+      MHSave.refresh(function () { MH.go('#/saves'); MH.route(false); });
+      return;
+    }
+  }
+  var cb = MHSave._afterScan;
+  MHSave._afterScan = null;
   cb && cb();
 };
 
@@ -89,7 +110,14 @@ MHSave.rescan = function (cb) {
     try { MHNative.clearDirectRoot(); } catch (e) {}
   }
   MHSave.mode.type = 'none'; MHSave.mode.root = null;
-  MHSave.init(cb);
+  var m = null;
+  try { m = JSON.parse(MHNative.getSaveMode()); } catch (e) {}
+  MHSave.mode.granted = m ? !!m.granted : false;
+  MHSave._afterScan = cb;
+  if (MHSave.mode.granted) {
+    try { MHNative.rescanAsync(); return; } catch (e) {}
+  }
+  cb && cb();
 };
 
 MHSave._b64 = function (s) {
@@ -267,21 +295,17 @@ Views.saves = function (view) {
      parsers that matched kills and captures on real saves (PurpleShad0w's
      MH4U tooling). Log slots 0-67 are these species in this order; the
      remaining slots hold the rare variants (apex forms and event species). */
-  var SAVE_BOOK = ['Seltas', 'Desert Seltas', 'Lagombi', 'Great Jaggi', 'Velocidrome', 'Gendrome', 'Iodrome', 'Cephadrome', 'Kecha Wacha',
-    'Ash Kecha Wacha', 'Tetsucabra', 'Berserk Tetsucabra', 'Zamtrios', 'Tigerstripe Zamtrios', 'Najarala', 'Tidal Najarala', 'Seltas Queen', 'Desert Seltas Queen',
-    'Nerscylla', 'Shrouded Nerscylla', 'Daimyo Hermitaur', 'Plum Daimyo Hermitaur', 'Gore Magala', 'Shagaru Magala', 'Seregios', 'Rathian', 'Pink Rathian',
-    'Gold Rathian', 'Rathalos', 'Azure Rathalos', 'Silver Rathalos', 'Zinogre', 'Stygian Zinogre', 'Diablos', 'Black Diablos', 'Monoblos',
-    'White Monoblos', 'Brachydios', 'Deviljho', 'Tigrex', 'Brute Tigrex', 'Molten Tigrex', 'Yian Kut-Ku', 'Blue Yian Kut-Ku', 'Yian Garuga',
-    'Gypceros', 'Purple Gypceros', 'Basarios', 'Ruby Basarios', 'Gravios', 'Black Gravios', 'Khezu', 'Red Khezu', 'Congalala',
-    'Emerald Congalala', 'Rajang', 'Kirin', 'Oroshi Kirin', 'Kushala Daora', 'Teostra', 'Chameleos', 'Akantor', 'Ukanlos',
-    "Dah'ren Mohran", 'Dalamadur', 'Shah Dalamadur', 'Gogmazios', 'Fatalis'];
+  /* The monster log's 83 slots are the game's large-monster table in its own
+     order — the same order as this app's monster ids 24..106 (the original
+     database was built from the game's data, small species 1-23 first, the
+     83 large ones after them; 24-106 is exactly 83 species, matching the
+     save's log one to one) */
   var LOG_INDEX = null;
   function logIndex() {
     if (LOG_INDEX) return LOG_INDEX;
-    function nrm(s) { return s.toLowerCase().replace(/[^a-z0-9]/g, ''); }
-    var byNorm = {};
-    (DB._vals.monsters || []).forEach(function (m) { byNorm[nrm(m.name)] = m; });
-    LOG_INDEX = SAVE_BOOK.map(function (n) { return byNorm[nrm(n)] || null; });
+    var large = (DB._vals.monsters || []).filter(function (m) { return m.id >= 24; });
+    large.sort(function (a, b) { return a.id - b.id; });
+    LOG_INDEX = large;
     return LOG_INDEX;
   }
 
@@ -447,10 +471,9 @@ Views.saves = function (view) {
         h += '</ul></div>';
       }
 
-      /* hunting records: slots 0-67 are the monster book species (verified
-         order); the tail slots are the rare variants and apex forms */
+      /* hunting records: log slot i is the game's large-monster table entry i */
       var idx = logIndex();
-      var recs = [], tail = [], totK = 0, totC = 0;
+      var recs = [], totK = 0, totC = 0;
       for (var rl = 0; rl < hu.monsterLog.length; rl++) {
         var entry = hu.monsterLog[rl];
         totK += entry.k; totC += entry.c;
@@ -458,10 +481,8 @@ Views.saves = function (view) {
         if (entry.bc === 2) crowns.push('<span class="badge g">\u2605 GOLD</span>');
         else if (entry.bc === 1) crowns.push('<span class="badge hr">\u2605 SILVER</span>');
         if (entry.sc === 1) crowns.push('<span class="badge lr">\u2605 MINI</span>');
-        if (entry.i < 68 && idx[entry.i]) {
+        if (idx[entry.i]) {
           recs.push({ m: idx[entry.i], k: entry.k, c: entry.c, lg: entry.lg, sm: entry.sm, cr: crowns, t: entry.k + entry.c });
-        } else {
-          tail.push({ i: entry.i, k: entry.k, c: entry.c, cr: crowns });
         }
       }
       recs.sort(function (a, b) { return b.t - a.t; });
@@ -470,7 +491,7 @@ Views.saves = function (view) {
         '<div class="stat"><div class="s-v">' + (totK + totC) + '</div><div class="s-l">Total Hunts</div></div>' +
         '<div class="stat"><div class="s-v">' + totK + '</div><div class="s-l">Kills</div></div>' +
         '<div class="stat"><div class="s-v">' + totC + '</div><div class="s-l">Captures</div></div>' +
-        '<div class="stat"><div class="s-v">' + recs.length + '/68</div><div class="s-l">Book Species</div></div></div>';
+        '<div class="stat"><div class="s-v">' + recs.length + '/' + idx.length + '</div><div class="s-l">Species Hunted</div></div></div>';
       if (recs.length) {
         var limit = st.showAll ? recs.length : 12;
         h += '<ul class="row-list">';
@@ -483,17 +504,6 @@ Views.saves = function (view) {
         }
         h += '</ul>';
         h += '<div class="chip-row" style="margin-top:8px"><span class="chip small" id="sv-recall">' + (st.showAll ? 'SHOW TOP 12' : 'SHOW ALL ' + recs.length + ' SPECIES') + '</span></div>';
-        if (tail.length) {
-          h += '<div style="margin-top:8px"><div class="r-sub" style="margin-bottom:4px">Rare variants and apex forms (kept in their own log slots after the 68 book species):</div><ul class="row-list">';
-          for (var tl = 0; tl < tail.length; tl++) {
-            var T = tail[tl];
-            h += '<li class="row"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_monster/MH4U-Felyne_Icon.png" style="opacity:.25"></div>' +
-              '<div class="r-main"><div class="r-name">Rare species \u2014 log slot ' + (T.i + 1) + '</div>' +
-              '<div class="r-sub">' + T.k + ' hunted \u00B7 ' + T.c + ' captured</div></div>' +
-              '<div class="r-side">' + (T.k + T.c) + '<br><span class="muted small">hunts</span></div></li>';
-          }
-          h += '</ul><div class="hint" style="margin-top:4px">The community format docs do not name these tail slots \u2014 apex forms and rare event species (Furious Rajang, Savage Deviljho, the extra Fatalis forms and their like) are stored there without a published order.</div></div>';
-        }
       } else {
         h += '<div class="hint">No hunting records yet — large monsters hunted or captured appear here.</div>';
       }

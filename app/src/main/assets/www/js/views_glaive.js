@@ -16,9 +16,10 @@ var KS_ELEM_LABEL = { fire: 'Fire', water: 'Water', thu: 'Thunder', ice: 'Ice', 
 
 /* documented final-form requirements (Effect Extender pair and kin) */
 var KS_TARGETS = [
-  { name: 'Effect Extender (sever & impact finals)', req: { pow: 96, spd: 96 } },
-  { name: 'Balanced final (attack / stamina / speed)', req: { pow: 96, sta: 84, spd: 72 } },
-  { name: 'Speed final (fast bug)', req: { spd: 114, pow: 96, sta: 96 } }
+  { name: 'Effect Extender — minimum (Pow 96 / Spd 96 / Sta 60)', req: { pow: 96, spd: 96 } },
+  { name: 'Effect Extender — maxed “Super Kinsect” (Pow 114 / Sta 60 / Spd 150)', req: { pow: 114, sta: 60, spd: 150 } },
+  { name: 'Balanced final (Pow 96 / Sta 84 / Spd 72)', req: { pow: 96, sta: 84, spd: 72 } },
+  { name: 'Speed final — essence on demand (Spd 114 / Pow 96 / Sta 96)', req: { spd: 114, pow: 96, sta: 96 } }
 ];
 
 /* nectar stat names -> state keys */
@@ -155,6 +156,12 @@ MH.glaiveExtras = function (view) {
         '<div class="guide-recipe"><span class="gr-step"><b>Balanced juice:</b> Power+ to 96 \u2192 Speed+ to 96 \u2192 stamina last — smooth for first glaives</span></div>' +
         '<div class="guide-recipe"><span class="gr-step"><b>Speed demon:</b> Speed++ first to 114, Power++ to 96, Stamina++ to 96 — essence on demand</span></div>' +
         '<div class="gh-note">Take the first upgrade option at every evolve for the Effect Extender path — the guides are unanimous on this.</div>' },
+      { t: 'Feeding Economics', b: '<p>Every level holds <b>15 growth points</b>, and the bug\u2019s whole life is <b>180</b>. How each nectar spends them:</p><ul>' +
+        '<li><b>++ nectars</b> (Power++ &c.): <b>+3</b> to their stat for <b>3 gp</b>, nothing else touched \u2014 the cleanest growth there is.</li>' +
+        '<li><b>+ nectars</b>: <b>+2</b> for <b>2 gp</b>, but <b>\u20131</b> to a second stat \u2014 handy when you want that stat kept low (the Effect Extender bugs live happily at 60 stamina).</li>' +
+        '<li><b>Basics</b>: +1 to a stat for 1 gp and nudge elements \u2014 and pure <b>element nectars</b> are the only way to build an element at all.</li></ul>' +
+        '<p>What the famous finals actually spend of the 180: the minimum Effect Extender needs just <b>72 gp</b> (Pow 96 = 36 gp over the base, Spd 96 = 36 gp more), which is why the maxed \u201csuper\u201d version can keep going to <b>Pow 114 / Spd 150</b> for 144 gp and still fit the budget. A balanced final (96 / 84 / 72) spends only 54 gp \u2014 the rest is yours for elements or padding.</p>' +
+        '<div class="gh-note">Feed with ++ nectars for the stat you are building; keep the + nectars for the stat you want pinned; do elements last \u2014 they eat growth points that stats never give back.</div>' },
       { t: 'Sources & Credits', b: '<p>This guide condenses the community\u2019s classic MH4U insect glaive references:</p><ul>' +
         '<li><b>Kinsect Evolution</b> — the GameFAQs FAQ (stages, stat gates and nectar tables).</li>' +
         '<li><b>Updated: Insect Glaive &amp; Kinsect Upgrade Tutorial</b> — r/MonsterHunter (feeding orders and milestone strategy).</li>' +
@@ -281,9 +288,10 @@ MH.glaiveExtras = function (view) {
       }
       document.getElementById('ks-track').innerHTML = track;
 
-      /* evolution panel */
+      /* evolution panel: the finals your stats qualify for, and what is
+         still reachable with the growth that remains */
       var nextMilestone = ks.level < 4 ? 4 : (ks.level < 8 ? 8 : (ks.level < 12 ? 12 : null));
-      var top = t.pow >= t.spd && t.pow >= t.sta ? 'Power' : (t.spd >= t.sta ? 'Speed' : 'Stamina');
+      var left = KS_LEVELS * KS_GAUGE - ks.totalGrowth;
       var html = '<div class="chip-row">';
       for (var tg = 0; tg < KS_TARGETS.length; tg++) {
         var T = KS_TARGETS[tg];
@@ -292,8 +300,20 @@ MH.glaiveExtras = function (view) {
         html += '<span class="chip small' + (ok ? ' active' : '') + '">' + esc(T.name) + '</span>';
       }
       html += '</div>';
-      html += '<div class="hint">Highest stat today: <span class="gold">' + top + '</span> — the bug evolves down that path at the forge. ' +
-        (nextMilestone ? 'Next milestone: <span class="gold">Level ' + nextMilestone + '</span>.' : 'Fully grown.') + '</div>';
+      var need = [];
+      for (var tg2 = 0; tg2 < KS_TARGETS.length; tg2++) {
+        var T2 = KS_TARGETS[tg2];
+        var miss = 0, met = true;
+        for (var rk2 in T2.req) {
+          var d = T2.req[rk2] - t[rk2];
+          if (d > 0) { met = false; miss += d; }
+        }
+        if (!met && miss <= left) need.push(T2.name.split(' (')[0] + ' (' + miss + ' gp short)');
+      }
+      html += '<div class="hint">At levels <span class="gold">4, 8 and 12</span> the smithy offers the bug its evolutions — you choose from the ones your stats unlock, so shape the stats before the milestone. ' +
+        (nextMilestone ? 'Next milestone: <span class="gold">Level ' + nextMilestone + '</span>. ' : 'Fully grown. ') +
+        '<span class="gold">' + left + ' growth points</span> remain.' +
+        (need.length ? ' Still reachable: ' + need.join(' · ') + '.' : '') + '</div>';
       document.getElementById('ks-evolve').innerHTML = html;
     }
 
