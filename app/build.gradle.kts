@@ -22,7 +22,7 @@ android {
         applicationId = "com.daviancorp.android.mh4udatabase"
         minSdk = 21
         targetSdk = 34
-        versionCode = 33
+        versionCode = 34
         versionName = "3.0"
     }
 

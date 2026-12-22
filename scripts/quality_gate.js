@@ -103,6 +103,40 @@ check(hu.arenaTried.length === 2 && hu.arenaTried.join() === '0,2', 'arena log: 
 check(hu.monsterLog.length === 2 && hu.monsterLog[0].i === 0 && hu.monsterLog[1].i === 82, 'monster log carries only hunted species, with their enum index');
 check(hu.monsterLog[0].k === 7 && hu.monsterLog[0].c === 2 && hu.monsterLog[0].bc === 2, 'monster log entry 0 decodes (kills/captures/gold crown)');
 
+/* --- the Japanese MH4G layout: 0x48 bytes shorter from the greeting on --- */
+/* Japanese MH4U IS MH4G, whose guild card drops 0x48 from its middle (the
+   greeting block 0x36 instead of 0x7E — Heavenfall's save_base). The
+   block is 81328 bytes and every card field from the greeting's end on
+   sits 0x48 lower: weapon use 0x1274E, playtime 0x127B0, awards 0x12DF4,
+   monster log 0x12E14, arena log 0x1315C. The character section and the
+   card fields up to the greeting are identical. */
+var dj = new Uint8Array(81328);
+function j16(o, v) { dj[o] = v & 255; dj[o + 1] = (v >> 8) & 255; }
+function j32(o, v) { j16(o, v & 65535); j16(o + 2, (v >>> 16) & 65535); }
+function jtf(o, t) { for (var jc = 0; jc < t.length; jc++) j16(o + jc * 2, t.charCodeAt(jc)); }
+jtf(0x00, 'Nihon'); j32(0x2C, 108); j32(0x34, 500000);
+j16(0x12606, 104); jtf(0x12608, 'Nihon');
+j16(0x12620, 40); j32(0x126F4, 12);
+j16(0x1274E + 0 * 2, 5);            /* caravan: great sword 5 */
+j16(0x1274E + 32 + 9 * 2, 111);     /* guild hall: bow (index 9) 111 */
+j32(0x127B0, 9 * 3600);             /* card playtime */
+dj[0x12DF4] = 1;                     /* one award */
+j16(0x12E14, 6); j16(0x12E14 + 2, 1);   /* first species: 6 kills 1 capture */
+j16(0x1315C, 300);                   /* arena challenge 1 */
+var hj = MH4U.parseUser(dj);
+check(hj.name === 'Nihon' && hj.hr === 108 && hj.funds === 500000, 'MH4G block: character section reads at the same offsets');
+check(hj.cardHr === 104 && hj.quests.caravanLow === 40 && hj.unity === 12, 'MH4G block: card fields before the greeting read at the same offsets');
+check(hj.weaponUse.length === 2, 'MH4G block: weapon use reads from the shifted array (got ' + hj.weaponUse.length + ')');
+var byClsJ = {};
+for (var wj = 0; wj < hj.weaponUse.length; wj++) byClsJ[hj.weaponUse[wj].cls] = hj.weaponUse[wj].n;
+check(byClsJ['Great Sword'] === 5 && byClsJ['Bow'] === 111, 'MH4G block: great sword 5, bow 111 at the shifted offsets (got ' + JSON.stringify(byClsJ) + ')');
+check(hj.playSeconds === 9 * 3600, 'MH4G block: play time reads the shifted card counter (got ' + hj.playSeconds + ')');
+check(hj.awards === 1, 'MH4G block: awards bitfield reads shifted (got ' + hj.awards + ')');
+check(hj.monsterLog.length === 1 && hj.monsterLog[0].k === 6 && hj.monsterLog[0].c === 1, 'MH4G block: monster log reads shifted (got ' + hj.monsterLog.length + ')');
+check(hj.arenaTried.join() === '0', 'MH4G block: arena log reads shifted (got ' + hj.arenaTried.join() + ')');
+/* a zeroed spare slot (index 83 of 84) must not become a phantom record */
+check(MH4U.parseUser(new Uint8Array(81328)).monsterLog.length === 0, 'MH4G block: an empty save has no records');
+
 /* --- differential vs the reference editors (jvrs-0 codec + mh4edit) --- */
 var EQ = 0x173E;
 d[EQ + 5 * 28 + 0] = 7; u16(EQ + 5 * 28 + 2, 40);        /* box slot 5: great sword */
@@ -258,8 +292,15 @@ setTimeout(function () {
       var calcDmg = calcTrue * 1.45 * (55 / 100);
       check(calcTrue === 240 && calcDmg > 150, 'matchup maths: true raw 240, purple-sharp cut vs 55 hitzone = ' + Math.round(calcDmg * 10) / 10);
 
-      /* filters present */
-      check(fs.readFileSync(path.join(WWW, 'js', 'views_gear.js'), 'utf8').indexOf('w-el') !== -1, 'weapon element filter present');
+      /* the shared filter system: the component + every section wired to it */
+      var gear = fs.readFileSync(path.join(WWW, 'js', 'views_gear.js'), 'utf8');
+      check(gear.indexOf('Filters.bar') !== -1 && gear.indexOf("key: 'el'") !== -1, 'weapon list on the shared filters (element group)');
+      check(gear.indexOf("key: 'sl'") !== -1, 'armory filters carry the decoration-slot group');
+      var itemsJs = fs.readFileSync(path.join(WWW, 'js', 'views_items.js'), 'utf8');
+      check(itemsJs.indexOf('Filters.bar') !== -1, 'items and quests on the shared filters');
+      check(fs.readFileSync(path.join(WWW, 'js', 'views_monsters.js'), 'utf8').indexOf('Filters.bar') !== -1, 'monsters on the shared filters');
+      var comp = fs.readFileSync(path.join(WWW, 'js', 'filters.js'), 'utf8');
+      check(comp.indexOf('CLEAR ALL FILTERS') !== -1 && comp.indexOf('data-fx') !== -1, 'the filter component itself (clear-all + multi chips)');
 
       /* armor builder: renders its search form with its own db loads */
       var av = {

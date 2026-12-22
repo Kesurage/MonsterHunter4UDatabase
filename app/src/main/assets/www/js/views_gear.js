@@ -111,15 +111,7 @@ Views.weaponTree = function (view, cls) {
       '<div class="tree" id="w-tree"></div></div></div>' +
       '<div id="w-list-wrap" class="hidden">' +
       '<div class="card"><div class="card-title">' + icon('bag') + esc(cls) + ' — Every Weapon</div>' +
-      '<div class="chip-row" id="w-el"><span class="chip small active" data-e="all">ALL ELEMENTS</span>' +
-      ['Fire', 'Water', 'Thunder', 'Ice', 'Dragon', 'Poison', 'Sleep', 'Paralysis', 'Blastblight', 'None'].map(function (e) {
-        return '<span class="chip small" data-e="' + e + '">' + (e === 'Blastblight' ? 'BLAST' : e === 'None' ? 'NO ELEMENT' : e.toUpperCase()) + '</span>';
-      }).join('') + '</div>' +
-      '<div class="chip-row" id="w-rank"><span class="chip small active" data-r="all">ALL RANKS</span>' +
-      '<span class="chip small" data-r="lr">LOW RANK</span><span class="chip small" data-r="hr">HIGH RANK</span><span class="chip small" data-r="g">G-RANK</span></div>' +
-      '<div class="chip-row" id="w-x"><span class="chip small active" data-x="all">ALL FORMS</span><span class="chip small" data-x="final">FINAL FORMS ONLY</span>' +
-      '<span class="chip small" data-x="s1">1+ SLOT</span><span class="chip small" data-x="s2">2+ SLOTS</span><span class="chip small" data-x="s3">3 SLOTS</span></div>' +
-      '<div class="hint" style="margin-bottom:10px" id="w-count"></div>' +
+      '<div id="w-filters"></div>' +
       '<ul class="row-list" id="w-list"></ul></div></div>' +
       (cls === 'Insect Glaive'
         ? '<div id="w-guide-wrap" class="hidden"></div>'
@@ -155,42 +147,73 @@ Views.weaponTree = function (view, cls) {
       };
     }
 
-    /* flat list of every weapon in the class, with element / rank / form filters */
-    var sorted = list.slice(0).sort(function (a, b) { return b.atk - a.atk || a.name.localeCompare(b.name); });
-    var listEl = document.getElementById('w-list');
-    var wFilter = { el: 'all', rank: 'all', x: 'all' };
+    /* flat list of every weapon in the class, on the shared filter system:
+       multi-select element and rank, form toggles, and a sort */
     function wRankOf(rar) { return rar <= 3 ? 'lr' : (rar <= 6 ? 'hr' : 'g'); }
-    function bindChips(id, key) {
-      var row = document.getElementById(id);
-      row.onclick = function (e) {
-        var t = e.target;
-        if (!t.getAttribute || !t.getAttribute('data-' + (key === 'el' ? 'e' : key === 'rank' ? 'r' : 'x'))) return;
-        wFilter[key] = t.getAttribute('data-' + (key === 'el' ? 'e' : key === 'rank' ? 'r' : 'x'));
-        var cs = row.querySelectorAll('.chip');
-        for (var i = 0; i < cs.length; i++) cs[i].classList.toggle('active', cs[i] === t);
-        renderFlat(search.value.trim().toLowerCase());
-      };
+    var listEl = document.getElementById('w-list');
+    var byEl = {}, byRank = {}, byFinal = 0, byS1 = 0, byS2 = 0, byS3 = 0;
+    for (var ci = 0; ci < list.length; ci++) {
+      var cw = list[ci];
+      byEl[cw.el || 'None'] = (byEl[cw.el || 'None'] || 0) + 1;
+      byRank[wRankOf(cw.rar)] = (byRank[wRankOf(cw.rar)] || 0) + 1;
+      if (cw.final) byFinal++;
+      if ((cw.slots || 0) >= 1) byS1++;
+      if ((cw.slots || 0) >= 2) byS2++;
+      if ((cw.slots || 0) >= 3) byS3++;
     }
-    bindChips('w-el', 'el'); bindChips('w-rank', 'rank'); bindChips('w-x', 'x');
+    var wCfg = {
+      id: 'w',
+      groups: [
+        { key: 'el', label: 'ELEMENT', options: ['Fire', 'Water', 'Thunder', 'Ice', 'Dragon', 'Poison', 'Sleep', 'Paralysis', 'Blastblight', 'None'].map(function (e) {
+          return { v: e, label: e === 'Blastblight' ? 'BLAST' : e === 'None' ? 'NO ELEMENT' : e.toUpperCase(), n: byEl[e] || 0 };
+        }) },
+        { key: 'rank', label: 'RANK', options: [
+          { v: 'lr', label: 'LOW RANK', n: byRank.lr || 0 },
+          { v: 'hr', label: 'HIGH RANK', n: byRank.hr || 0 },
+          { v: 'g', label: 'G-RANK', n: byRank.g || 0 }
+        ] },
+        { key: 'x', label: 'FORMS & SLOTS', options: [
+          { v: 'final', label: 'FINAL FORMS ONLY', n: byFinal },
+          { v: 's1', label: '1+ SLOT', n: byS1 },
+          { v: 's2', label: '2+ SLOTS', n: byS2 },
+          { v: 's3', label: '3 SLOTS', n: byS3 }
+        ] }
+      ],
+      sort: [
+        { v: 'atk', label: 'Sort: Attack' },
+        { v: 'rarity', label: 'Sort: Rarity' },
+        { v: 'name', label: 'Sort: Name' }
+      ]
+    };
+    document.getElementById('w-filters').innerHTML = Filters.bar(wCfg);
+    function wSorted(rows, by) {
+      var out = rows.slice(0);
+      if (by === 'rarity') out.sort(function (a, b) { return b.rar - a.rar || a.name.localeCompare(b.name); });
+      else if (by === 'name') out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+      else out.sort(function (a, b) { return b.atk - a.atk || a.name.localeCompare(b.name); });
+      return out;
+    }
     function renderFlat(q) {
-      var out = '', shown = 0;
-      for (var i = 0; i < sorted.length; i++) {
-        var w = sorted[i];
-        if (wFilter.el !== 'all' && (w.el || 'None') !== wFilter.el) continue;
-        if (wFilter.rank !== 'all' && wRankOf(w.rar) !== wFilter.rank) continue;
-        if (wFilter.x === 'final' && !w.final) continue;
-        if (wFilter.x === 's1' && (w.slots || 0) < 1) continue;
-        if (wFilter.x === 's2' && (w.slots || 0) < 2) continue;
-        if (wFilter.x === 's3' && (w.slots || 0) < 3) continue;
+      var st = fw.state;
+      var rows = [], out = '';
+      for (var i = 0; i < list.length; i++) {
+        var w = list[i];
+        if (!fw.match('el', w.el || 'None')) continue;
+        if (!fw.match('rank', wRankOf(w.rar))) continue;
+        if (st.groups.x.final && !w.final) continue;
+        if (st.groups.x.s1 && (w.slots || 0) < 1) continue;
+        if (st.groups.x.s2 && (w.slots || 0) < 2) continue;
+        if (st.groups.x.s3 && (w.slots || 0) < 3) continue;
         if (q && w.name.toLowerCase().indexOf(q) === -1) continue;
-        out += Views._weaponRow(w);
-        shown++;
+        rows.push(w);
       }
+      var sorted = wSorted(rows, st.sort);
+      for (var r2 = 0; r2 < sorted.length; r2++) out += Views._weaponRow(sorted[r2]);
       listEl.innerHTML = out || '<li class="row"><div class="r-main"><div class="r-name">No weapons match.</div></div></li>';
-      var cnt = document.getElementById('w-count');
-      if (cnt) cnt.textContent = shown + ' of ' + sorted.length + ' ' + esc(cls.toLowerCase()) + 's — sorted by attack.';
+      fw.count(sorted.length, list.length);
       MH.bindFavButtons(listEl);
     }
+    var fw = Filters.bind(view, wCfg, function (st) { renderFlat(search.value.trim().toLowerCase()); });
     renderFlat('');
 
     /* search drives whichever mode is on screen */
@@ -326,38 +349,88 @@ Views.armor = function (view, params) {
       '<div class="searchbar">' + icon('search') + '<input id="a-search" placeholder="Search armor…"></div>' +
       '<div class="chip-row" id="a-slots">' +
       slots.map(function (s) { return '<span class="chip' + (s === 'Head' ? ' active' : '') + '" data-s="' + s + '">' + s + '</span>'; }).join('') +
-      '</div><div class="chip-row" id="a-ht">' +
-      '<span class="chip active" data-h="All">All Types</span><span class="chip" data-h="Blade">Blade</span><span class="chip" data-h="Gunner">Gunner</span>' +
-      '</div><div class="chip-row" id="a-rank">' +
-      '<span class="chip small active" data-rk="all">ALL RANKS</span>' +
-      '<span class="chip small" data-rk="lr">LOW RANK</span><span class="chip small" data-rk="hr">HIGH RANK</span><span class="chip small" data-rk="g">G-RANK</span>' +
-      '</div><div id="a-list"></div>' +
+      '</div><div id="a-filters"></div>' +
+      '<div id="a-list"></div>' +
       '<div style="margin-top:14px"><a class="btn gold" href="#/asb">' + icon('anvil') + ' OPEN ARMOR BUILDER</a></div>';
     view.innerHTML = h;
 
     var listEl = document.getElementById('a-list');
 
+    /* the shared filter bar: type / rank / decoration slots, multi-select,
+       with live counts and a sort. Counts are per-slot, so the config is
+       rebuilt whenever the slot row changes. */
+    var aRankOf = function (rar) { return rar <= 3 ? 'lr' : (rar <= 6 ? 'hr' : 'g'); };
+    var inSlot = sorted.filter(function (a) { return a.slot === filter.slot; });
+    var nHT = { Blade: 0, Gunner: 0 }, nRank = { lr: 0, hr: 0, g: 0 }, nSl = [0, 0, 0, 0];
+    for (var ai = 0; ai < inSlot.length; ai++) {
+      var aa = inSlot[ai];
+      if (aa.ht !== 'Gunner') nHT.Blade++;
+      if (aa.ht !== 'Blade') nHT.Gunner++;
+      nRank[aRankOf(aa.rar)]++;
+      nSl[aa.slots || 0]++;
+    }
+    var aCfg = {
+      id: 'a',
+      groups: [
+        { key: 'ht', label: 'TYPE', options: [
+          { v: 'Blade', label: 'BLADE', n: nHT.Blade },
+          { v: 'Gunner', label: 'GUNNER', n: nHT.Gunner }
+        ] },
+        { key: 'rank', label: 'RANK', options: [
+          { v: 'lr', label: 'LOW RANK', n: nRank.lr },
+          { v: 'hr', label: 'HIGH RANK', n: nRank.hr },
+          { v: 'g', label: 'G-RANK', n: nRank.g }
+        ] },
+        { key: 'sl', label: 'DECORATION SLOTS', options: [
+          { v: '0', label: 'NO SLOTS', n: nSl[0] },
+          { v: '1', label: '1 SLOT', n: nSl[1] },
+          { v: '2', label: '2 SLOTS', n: nSl[2] },
+          { v: '3', label: '3 SLOTS', n: nSl[3] }
+        ] }
+      ],
+      sort: [
+        { v: 'def', label: 'Sort: Defense' },
+        { v: 'rarity', label: 'Sort: Rarity' },
+        { v: 'name', label: 'Sort: Name' }
+      ]
+    };
+    document.getElementById('a-filters').innerHTML = Filters.bar(aCfg);
+    var fa = Filters.bind(view, aCfg, function () { render(); });
+
     function render() {
-      var out = '';
-      var shown = 0;
+      var st = fa.state;
+      var rows = [];
       for (var i = 0; i < sorted.length; i++) {
         var a = sorted[i];
         if (a.slot !== filter.slot) continue;
-        if (filter.ht !== 'All' && a.ht !== 'Both' && a.ht !== filter.ht) continue;
-        if (filter.rank === 'lr' && a.rar > 3) continue;
-        if (filter.rank === 'hr' && (a.rar < 4 || a.rar > 6)) continue;
-        if (filter.rank === 'g' && a.rar < 7) continue;
+        /* a Both piece matches whichever of Blade/Gunner is on (or none selected) */
+        var types = a.ht === 'Both' ? ['Blade', 'Gunner'] : [a.ht];
+        var anyType = false;
+        for (var ti = 0; ti < types.length; ti++) if (fa.match('ht', types[ti])) { anyType = true; break; }
+        if (!anyType) continue;
+        if (!fa.match('rank', aRankOf(a.rar))) continue;
+        if (!fa.match('sl', String(a.slots || 0))) continue;
         if (filter.q && a.name.toLowerCase().indexOf(filter.q) === -1) continue;
-        shown++;
+        rows.push(a);
+      }
+      rows = rows.slice(0).sort(function (x, y) {
+        if (st.sort === 'rarity') return y.rar - x.rar || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
+        if (st.sort === 'name') return x.name < y.name ? -1 : x.name > y.name ? 1 : 0;
+        return y.def - x.def || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
+      });
+      var out = '';
+      for (var r = 0; r < rows.length; r++) {
+        var a2 = rows[r];
         var skills = [];
-        for (var s = 0; s < a.skills.length && s < 3; s++) skills.push(a.skills[s].tree + ' +' + a.skills[s].pts);
-        out += '<li class="row" data-go="#/armor-piece/' + a.id + '">' +
-          '<div class="r-ic"><img loading="lazy" decoding="async" src="' + armorIcon(a) + '"></div>' +
-          '<div class="r-main"><div class="r-name">' + esc(a.name) + '</div>' +
+        for (var s2 = 0; s2 < a2.skills.length && s2 < 3; s2++) skills.push(a2.skills[s2].tree + ' +' + a2.skills[s2].pts);
+        out += '<li class="row" data-go="#/armor-piece/' + a2.id + '">' +
+          '<div class="r-ic"><img loading="lazy" decoding="async" src="' + armorIcon(a2) + '"></div>' +
+          '<div class="r-main"><div class="r-name">' + esc(a2.name) + '</div>' +
           '<div class="r-sub">' + esc(skills.join(' &middot; ') || 'No skills') + '</div></div>' +
-          '<div class="r-side">Def ' + a.def + '<br>' + slotsDots(a.slots) + '</div>' + MH.favBtn('a', a.id) + '</li>';
+          '<div class="r-side">Def ' + a2.def + '<br>' + slotsDots(a2.slots) + '</div>' + MH.favBtn('a', a2.id) + '</li>';
       }
       listEl.innerHTML = '<ul class="row-list">' + (out || '<div class="card"><div class="hint">No matches.</div></div>') + '</ul>';
+      fa.count(rows.length, inSlot.length);
       MH.bindFavButtons(listEl);
     }
 
@@ -370,21 +443,30 @@ Views.armor = function (view, params) {
       t.classList.add('active');
       render();
     };
-    document.getElementById('a-ht').onclick = function (e) {
+    document.getElementById('a-slots').onclick = function (e) {
       var t = e.target;
-      if (!t.getAttribute || !t.getAttribute('data-h')) return;
-      filter.ht = t.getAttribute('data-h');
+      if (!t.getAttribute || !t.getAttribute('data-s')) return;
+      filter.slot = t.getAttribute('data-s');
       var cs = this.querySelectorAll('.chip');
       for (var i = 0; i < cs.length; i++) cs[i].classList.remove('active');
       t.classList.add('active');
-      render();
-    };
-    document.getElementById('a-rank').onclick = function (e) {
-      var t = e.target;
-      if (!t.getAttribute || !t.getAttribute('data-rk')) return;
-      filter.rank = t.getAttribute('data-rk');
-      var cs = this.querySelectorAll('.chip');
-      for (var i = 0; i < cs.length; i++) cs[i].classList.toggle('active', cs[i] === t);
+      /* the counts are per-slot — rebuild the whole bar for this slot,
+         keeping the current selections */
+      var keep = fa.state;
+      inSlot = sorted.filter(function (a) { return a.slot === filter.slot; });
+      nHT = { Blade: 0, Gunner: 0 }; nRank = { lr: 0, hr: 0, g: 0 }; nSl = [0, 0, 0, 0];
+      for (var bi = 0; bi < inSlot.length; bi++) {
+        var ba = inSlot[bi];
+        if (ba.ht !== 'Gunner') nHT.Blade++;
+        if (ba.ht !== 'Blade') nHT.Gunner++;
+        nRank[aRankOf(ba.rar)]++;
+        nSl[ba.slots || 0]++;
+      }
+      document.getElementById('a-filters').innerHTML = Filters.bar(aCfg);
+      fa = Filters.bind(view, aCfg, function () { render(); });
+      fa.state.groups = keep.groups;
+      fa.state.sort = keep.sort;
+      fa.resync();
       render();
     };
     document.getElementById('a-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); });

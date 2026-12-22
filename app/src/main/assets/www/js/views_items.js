@@ -29,53 +29,68 @@ Views.items = function (view) {
       if (all[i].type === 'Weapon' || all[i].type === 'Armor' || all[i].type === 'Decoration') continue;
       list.push(all[i]);
     }
+    /* the real categories live in the item's type: Ore, Tool, Flesh, Bug,
+       Fish, Coin/Ticket … — the sub field is mostly empty */
     var subs = [];
     var subCount = {};
     for (var j = 0; j < list.length; j++) {
-      var s = list[j].sub || 'Other';
+      var s = list[j].type || 'Other';
       subCount[s] = (subCount[s] || 0) + 1;
       if (subs.indexOf(s) === -1) subs.push(s);
     }
     subs.sort();
 
-    var filter = { sub: 'All', q: '' };
+    var filter = { q: '' };
+    var subOpts = subs.map(function (k) {
+      return { v: k, label: k.toUpperCase(), n: subCount[k] || 0 };
+    });
+    var rarOpts = [];
+    for (var rk = 1; rk <= 8; rk++) {
+      var rn = list.filter(function (it) { return (it.rar || 1) === rk; }).length;
+      if (rn) rarOpts.push({ v: String(rk), label: 'RARITY ' + rk, n: rn });
+    }
+    var itCfg = {
+      id: 'it',
+      groups: [
+        { key: 'sub', label: 'CATEGORY', options: subOpts },
+        { key: 'rar', label: 'RARITY', options: rarOpts }
+      ],
+      sort: [
+        { v: 'name', label: 'Sort: Name' },
+        { v: 'rarity', label: 'Sort: Rarity' },
+        { v: 'value', label: 'Sort: Sell value' }
+      ]
+    };
     var h = itemsTabs('items') +
       '<div class="searchbar">' + icon('search') + '<input id="it-search" placeholder="Search items…"></div>' +
-      '<div class="chip-row" id="i-subs">' +
-      '<span class="chip active" data-s="All">All (' + list.length + ')</span>';
-    for (var k = 0; k < subs.length; k++) {
-      h += '<span class="chip" data-s="' + esc(subs[k]) + '">' + esc(subs[k]) + '</span>';
-    }
-    h += '</div><div id="i-list"></div>';
+      '<div id="i-filters"></div><div id="i-list"></div>';
     view.innerHTML = h;
+    document.getElementById('i-filters').innerHTML = Filters.bar(itCfg);
+    var fi = Filters.bind(view, itCfg, function () { render(); });
 
     var listEl = document.getElementById('i-list');
     function render() {
-      var out = '';
-      var count = 0;
+      var q = filter.q;
+      var rows = [];
       for (var i = 0; i < list.length; i++) {
         var it = list[i];
-        var s2 = it.sub || 'Other';
-        if (filter.sub !== 'All' && s2 !== filter.sub) continue;
-        if (filter.q && it.name.toLowerCase().indexOf(filter.q) === -1) continue;
-        count++;
-        if (count > 400) break;
-        out += Views._itemRow(it);
+        if (!fi.match('sub', it.type || 'Other')) continue;
+        if (!fi.match('rar', String(it.rar || 1))) continue;
+        if (q && it.name.toLowerCase().indexOf(q) === -1) continue;
+        rows.push(it);
       }
+      var st = fi.state;
+      if (st.sort === 'rarity') rows.sort(function (a, b) { return (b.rar || 1) - (a.rar || 1) || a.name.localeCompare(b.name); });
+      else if (st.sort === 'value') rows.sort(function (a, b) { return (b.sell || 0) - (a.sell || 0) || a.name.localeCompare(b.name); });
+      else rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
+      var out = '';
+      for (var r = 0; r < rows.length && r < 400; r++) out += Views._itemRow(rows[r]);
       listEl.innerHTML = '<ul class="row-list">' + (out || '<div class="card"><div class="hint">No matches.</div></div>') + '</ul>' +
-        (count > 400 ? '<div class="card hint">Showing first 400 — keep typing to narrow down.</div>' : '');
+        (rows.length > 400 ? '<div class="card hint">Showing first 400 — keep typing to narrow down.</div>' : '');
+      fi.count(Math.min(rows.length, 400), list.length);
       MH.bindFavButtons(listEl);
     }
 
-    document.getElementById('i-subs').onclick = function (e) {
-      var t = e.target;
-      if (!t.getAttribute || !t.getAttribute('data-s')) return;
-      filter.sub = t.getAttribute('data-s');
-      var cs = this.querySelectorAll('.chip');
-      for (var i = 0; i < cs.length; i++) cs[i].classList.remove('active');
-      t.classList.add('active');
-      render();
-    };
     document.getElementById('it-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); }, 110);
     render();
   });
@@ -259,9 +274,42 @@ Views.quests = function (view) {
     for (var i = 0; i < QUEST_HUBS.length; i++) {
       h += '<span class="chip' + (i === 0 ? ' active' : '') + '" data-h="' + QUEST_HUBS[i][0] + '">' + QUEST_HUBS[i][1] + '</span>';
     }
-    h += '</div><div id="q-list"></div>';
+    h += '</div><div id="q-filters"></div><div id="q-list"></div>';
     view.innerHTML = h;
     var listEl = document.getElementById('q-list');
+
+    /* the shared filter bar: rank tier + quest type, multi-select, per hub */
+    function qTier(q) {
+      if (q.hub === 'Caravan') return (q.stars || 1) <= 5 ? 'lr' : 'hr';
+      if (q.hub === 'Guild') return (q.stars || 1) <= 3 ? 'lr' : ((q.stars || 1) <= 7 ? 'hr' : 'g');
+      return 'ev';
+    }
+    function buildQCfg(hub) {
+      var pool = quests.filter(function (q) { return q.hub === hub && q.name; });
+      var nT = { lr: 0, hr: 0, g: 0 }, nTy = { Key: 0, Urgent: 0, Other: 0 };
+      for (var i = 0; i < pool.length; i++) {
+        nT[qTier(pool[i])] = (nT[qTier(pool[i])] || 0) + 1;
+        nTy[pool[i].type === 'Key' || pool[i].type === 'Urgent' ? pool[i].type : 'Other']++;
+      }
+      var tiers = [];
+      if (nT.lr) tiers.push({ v: 'lr', label: 'LOW RANK', n: nT.lr });
+      if (nT.hr) tiers.push({ v: 'hr', label: 'HIGH RANK', n: nT.hr });
+      if (nT.g) tiers.push({ v: 'g', label: 'G-RANK', n: nT.g });
+      return {
+        id: 'q',
+        groups: [
+          { key: 'tier', label: 'TIER', options: tiers },
+          { key: 'type', label: 'TYPE', options: [
+            { v: 'Key', label: 'KEY QUESTS', n: nTy.Key },
+            { v: 'Urgent', label: 'URGENT QUESTS', n: nTy.Urgent }
+          ] }
+        ]
+      };
+    }
+    var qCfg = buildQCfg(filter.hub);
+    document.getElementById('q-filters').innerHTML = Filters.bar(qCfg);
+    document.getElementById('q-filters').style.display = filter.hub === 'Arena' ? 'none' : '';
+    var fq = Filters.bind(view, qCfg, function () { render(); });
 
     function rankLabel(hub, stars) {
       if (hub === 'Caravan') return stars <= 5 ? 'Low Rank' : 'High Rank';
@@ -297,9 +345,16 @@ Views.quests = function (view) {
           return;
       }
 
+      var total = 0;
       for (var i = 0; i < quests.length; i++) {
-        if (quests[i].hub === filter.hub && quests[i].name) list.push(quests[i]);
+        var q0 = quests[i];
+        if (q0.hub !== filter.hub || !q0.name) continue;
+        total++;
+        if (!fq.match('tier', qTier(q0))) continue;
+        if (!fq.match('type', q0.type === 'Key' || q0.type === 'Urgent' ? q0.type : 'Other')) continue;
+        list.push(q0);
       }
+      fq.count(list.length, total);
       /* group quests under their star rank, like the original app's expandable list */
       var byStars = {};
       for (var j = 0; j < list.length; j++) {
@@ -370,6 +425,15 @@ Views.quests = function (view) {
       var cs = this.querySelectorAll('.chip');
       for (var i = 0; i < cs.length; i++) cs[i].classList.remove('active');
       t.classList.add('active');
+      /* every hub has its own tiers and counts — rebuild, keeping selections */
+      var keep = fq.state;
+      qCfg = buildQCfg(filter.hub);
+      document.getElementById('q-filters').innerHTML = Filters.bar(qCfg);
+      document.getElementById('q-filters').style.display = filter.hub === 'Arena' ? 'none' : '';
+      fq = Filters.bind(view, qCfg, function () { render(); });
+      fq.state.groups = keep.groups;
+      fq.state.sort = keep.sort;
+      fq.resync();
       render();
     };
     document.getElementById('q-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); }, 110);

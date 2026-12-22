@@ -78,6 +78,21 @@ utf16(0xC4B0, 'E2E Cat');
 for (var ps = 0; ps < 5; ps++) utf16(0xF338 + ps * 232, 'Stringer ' + (ps + 1));
 utf16(0xF7C0, 'Reserve 1');
 
+/* ---- the Japanese twin: the same hunter in the MH4G layout ----
+   Japanese MH4U IS MH4G, whose guild card drops 0x48 bytes from its
+   middle (greeting 0x36 instead of 0x7E), so the card fields from the
+   greeting's end on sit 0x48 lower and the block is 81328 bytes. */
+var JS = 81400 - 0x48;
+var dj = new Uint8Array(JS);
+dj.set(d.subarray(0, 0x126FC + 0x36));              /* everything through MH4G's greeting */
+/* card fields after the greeting, shifted into place */
+dj.set(d.subarray(0x1277A, 0x12946), 0x1277A - 0x48);   /* card appearance copy + weapon use */
+dj.set(d.subarray(0x127F8, 0x132E4), 0x127F8 - 0x48);  /* playtime..journals..awards..records..arena, all shifted */
+dj.set(d.subarray(0x131A4, 0x131A4 + 320), 0x131A4 - 0x48);    /* arena log */
+/* the JPN slot's own title folder */
+var SLOT_JP_TITLE = 'sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/0011d700';
+var SLOT_JP = SLOT_JP_TITLE + '/data/00000001';
+
 /* ---- encrypt like the game does ---- */
 var mode = 1, key = 52428;                   /* realistic 16-bit values */
 var enc = MH4U.encryptUser(d, mode, key);
@@ -89,8 +104,21 @@ console.log('fixture hunter:', hu.name, 'HR' + hu.hr, '| box kinds:', hu.itemBox
   '| GQs:', hu.guildQuests.length, '| weaponUse:', hu.weaponUse.length,
   '| records:', hu.monsterLog.length);
 
+var encJ = MH4U.encryptUser(dj, mode, key);
+if (encJ.length !== 81336) throw new Error('jp bad size ' + encJ.length);
+var backJ = MH4U.decryptUser(encJ);
+if (!backJ) throw new Error('jp round trip failed');
+var hj = MH4U.parseUser(backJ.data);
+if (hj.name !== hu.name || hj.hr !== hu.hr) throw new Error('jp identity mismatch: ' + hj.name + ' ' + hj.hr);
+if (hj.playSeconds !== hu.playSeconds) throw new Error('jp playtime ' + hj.playSeconds + ' vs ' + hu.playSeconds);
+if (hj.weaponUse.length !== hu.weaponUse.length) throw new Error('jp weaponUse ' + hj.weaponUse.length + ' vs ' + hu.weaponUse.length);
+if (hj.monsterLog.length !== hu.monsterLog.length) throw new Error('jp records ' + hj.monsterLog.length + ' vs ' + hu.monsterLog.length);
+console.log('fixture JPN hunter: same stats through the shifted card —', hj.name, 'HR' + hj.hr,
+  '| weaponUse:', hj.weaponUse.length, '| records:', hj.monsterLog.length);
+
 /* ---- the port's folder layout ---- */
 var SLOT = 'sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/00126300/data/00000001';
+
 var now = Math.floor(Date.now() / 1000);
 var files = [
   { p: 'mh4u-in-use.txt', s: 46, m: now },
@@ -98,12 +126,18 @@ var files = [
   { p: SLOT + '/user1', s: 81408, m: now - 40 },
   { p: SLOT + '/user2', s: 0, m: 0 },
   { p: SLOT + '/user3', s: 0, m: 0 },
+  { p: SLOT_JP + '/system', s: 512, m: now - 40 },
+  { p: SLOT_JP + '/user1', s: 81336, m: now - 40 },
+  { p: SLOT_JP + '/user2', s: 0, m: 0 },
+  { p: SLOT_JP + '/user3', s: 0, m: 0 },
   { p: 'config.json', s: 90, m: now - 86400 }
 ];
 var fx = {
   root: '/storage/emulated/0/khorne-ports/MH4U',
   files: files,
   user1: Buffer.from(enc).toString('base64'),
+  user1jp: Buffer.from(encJ).toString('base64'),
+  jpSlot: SLOT_JP,
   inUse: 'id=e2e\nname=MH4U\ntime=' + now + '\n',
   system: ''
 };

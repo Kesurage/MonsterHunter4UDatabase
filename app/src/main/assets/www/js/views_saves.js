@@ -467,7 +467,7 @@ Views.saves = function (view) {
       h += '<div class="card"><div class="row" style="border-bottom:1px solid var(--line)">' +
         slotImg('icons_monster/MH4U-Rathalos_Icon.png', 'lg', 'claw') +
         '<div class="r-main"><div class="r-name" style="font-size:16px">' + esc(hu.name || 'Hunter') + ' <span class="badge ' + tier.cls + '">' + tier.label + '</span></div>' +
-        '<div class="r-sub">HR ' + hu.hr + (hu.cardHr && hu.cardHr !== hu.hr ? ' \u00B7 guild card ' + hu.cardHr : '') + '</div></div></div>' +
+        '<div class="r-sub">HR ' + hu.hr + (hu.cardHr && hu.cardHr !== hu.hr ? ' \u00B7 card shows ' + hu.cardHr : '') + '</div></div></div>' +
         '<div class="statline" style="margin-top:10px">' +
         '<div class="stat"><div class="s-v">' + fmtTime(hu.playSeconds || hu.cardPlay) + '</div><div class="s-l">Play Time</div></div>' +
         '<div class="stat"><div class="s-v">' + hu.funds.toLocaleString() + 'z</div><div class="s-l">Zenny</div></div>' +
@@ -483,7 +483,7 @@ Views.saves = function (view) {
         '<div class="row" style="border-bottom:1px solid var(--line)">' +
         slotImg('icons_monster/MH4U-Palico_Icon.png', 'lg', 'claw') +
         '<div class="r-main"><div class="r-name" style="font-size:15px;color:#f1dfb2">' + esc(hu.cardName || hu.name || 'Hunter') + '</div>' +
-        '<div class="r-sub">HR ' + (hu.cardHr || hu.hr) + ' \u00B7 ' + tier.label + '</div></div>' +
+        '<div class="r-sub">HR ' + hu.hr + ' \u00B7 ' + tier.label + '</div></div>' +
         '<div class="r-side" style="text-align:right"><span class="gold" style="font-size:13px">' + fmtTime(hu.playSeconds) + '</span><br><span class="muted small">played</span></div></div>' +
         '<div class="statline" style="margin-top:10px">' +
         '<div class="stat"><div class="s-v">' + hu.quests.caravanLow + '</div><div class="s-l">Caravan LR</div></div>' +

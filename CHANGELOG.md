@@ -1,5 +1,13 @@
 # Changelog
 
+## Update 6 (MH4U Database 2.0)
+
+- **Fixed: Japanese saves now read right.** Japanese MH4U is MH4G, whose guild card is 0x48 bytes shorter in the middle — so a Japanese save (user1 of 81,336 bytes instead of 81,408) had every card field after the greeting read from the wrong place: weapon usage, play time, hunting records, arena records and awards all showed garbage. The reader now tells the two layouts apart and reads each correctly. This was almost certainly the \u201Cbow 111 times, never used it\u201D report — the numbers were real bytes, from the wrong offsets.
+- **Hunter Rank now shows the live value.** The character section\u2019s rank is what the game tracks; the guild card keeps its own copy that can lag behind. The card now leads with the live rank and only mentions the card\u2019s copy (labelled) when they differ.
+- **Every save field is now source-verified.** Each offset was checked against the community\u2019s reference map (svanheulen\u2019s user1 format), the mh4edit editor source, and jvrs-0\u2019s MHGU toolbox — including the weapon-usage order (the game\u2019s own weapon enum: Great Sword, Sword &amp; Shield, Hammer, Lance, Heavy Bowgun, Light Bowgun, Long Sword, Switch Axe, Gunlance, Bow, Dual Blades, Hunting Horn, Insect Glaive, Charge Blade) and the monster log table (84 slots, all 83 large species including Apex variants, one spare).
+- **A real filter system, everywhere.** Weapons, armor, items, quests and monsters now share one filter bar: several choices can be on at once in a group (pick Fire \u00B7 Thunder, or two weapon classes of rank filters), every option shows its count, a Showing X of Y line tracks the cut, and one tap clears everything. Weapons gain a sort (attack / rarity / name), armor gains decoration-slot and defense sorting, items gain real categories (Ore, Tool, Flesh, Bug, Fish \u2014 the old list barely had any) plus rarity and value sorting, quests gain key/urgent toggles per tier, monsters keep the class picker with live counts.
+
+
 ## Update 5 (MH4U Database 2.0)
 
 - **Fixed: picking the save folder itself now works.** If you pointed the app at the folder that directly contains <span>user1</span> \u2014 the most natural pick \u2014 it was rejected: the folder matcher assumed the full port folder tree above it. That exact case is fixed, and every other shape now works too: the folder with <span>user1</span>+<span>system</span> directly in it, a lone exact-size user1, the port\u2019s \u201CMH4U save\u201D export subfolder, the sdmc folder, Checkpoint/JKSM dumps, and the full port/Citra layout.

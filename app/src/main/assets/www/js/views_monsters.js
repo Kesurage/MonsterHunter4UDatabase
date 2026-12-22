@@ -33,41 +33,36 @@ Views.monsters = function (view, params) {
     var filter = { type: 'All', q: '' };
     var TYPES = monsterTypeOrder(mons);
 
+    var nLarge = mons.filter(function (m) { return m.id >= 24; }).length;
+    var mCfg = {
+      id: 'm',
+      groups: [
+        { key: 'size', label: 'SIZE', options: [
+          { v: 'large', label: 'LARGE MONSTERS', n: nLarge },
+          { v: 'small', label: 'SMALL MONSTERS', n: mons.length - nLarge }
+        ] },
+        { key: 'type', label: 'SPECIES CLASS', options: TYPES.map(function (t) {
+          return { v: t, label: t.toUpperCase(), n: mons.filter(function (m) { return m.type === t; }).length };
+        }) }
+      ]
+    };
     var h = '<div class="searchbar">' + icon('search') + '<input id="m-search" type="text" placeholder="Search monsters…"></div>' +
-      '<div class="chip-row" id="m-size">' +
-      '<span class="chip small active" data-sz="all">ALL</span>' +
-      '<span class="chip small" data-sz="large">LARGE MONSTERS</span>' +
-      '<span class="chip small" data-sz="small">SMALL MONSTERS</span></div>' +
-      '<div class="chip-row" id="m-chips">' +
-      '<span class="chip active" data-f="All">All</span>';
-    for (var t = 0; t < TYPES.length; t++) {
-      h += '<span class="chip" data-f="' + esc(TYPES[t]) + '">' + esc(TYPES[t]) + '</span>';
-    }
-    h += '</div><div id="m-body"></div>';
+      '<div id="m-filters"></div><div id="m-body"></div>';
     view.innerHTML = h;
+    document.getElementById('m-filters').innerHTML = Filters.bar(mCfg);
+    var fm = Filters.bind(view, mCfg, function () { render(); });
 
     var body = document.getElementById('m-body');
-    var chips = document.getElementById('m-chips');
     var input = document.getElementById('m-search');
-    filter.size = 'all';
-    var sizeRow = document.getElementById('m-size');
-    sizeRow.onclick = function (e) {
-      var t = e.target;
-      if (!t.getAttribute || !t.getAttribute('data-sz')) return;
-      filter.size = t.getAttribute('data-sz');
-      var cs = sizeRow.querySelectorAll('.chip');
-      for (var i = 0; i < cs.length; i++) cs[i].classList.toggle('active', cs[i] === t);
-      render();
-    };
 
+    var total = mons.length;
     function render() {
       /* group by class, then family — one row per family, full detail on tap */
-      var byType = {};
+      var byType = {}, shown = 0;
       for (var i = 0; i < mons.length; i++) {
         var m = mons[i];
-        if (filter.size === 'large' && m.id < 24) continue;
-        if (filter.size === 'small' && m.id >= 24) continue;
-        if (filter.type !== 'All' && m.type !== filter.type) continue;
+        if (!fm.match('size', m.id >= 24 ? 'large' : 'small')) continue;
+        if (!fm.match('type', m.type)) continue;
         if (filter.q) {
           var hay = m.name.toLowerCase() + ' ' + m.fam.toLowerCase() + ' ' + m.type.toLowerCase();
           if (hay.indexOf(filter.q) === -1) continue;
@@ -75,10 +70,12 @@ Views.monsters = function (view, params) {
         if (!byType[m.type]) byType[m.type] = {};
         if (!byType[m.type][m.fam]) byType[m.type][m.fam] = [];
         byType[m.type][m.fam].push(m);
+        shown++;
       }
+      fm.count(shown, total);
 
       var h2 = '';
-      var types = filter.type === 'All' ? TYPES : [filter.type];
+      var types = TYPES.filter(function (t) { return fm.match('type', t); });
       for (var ty = 0; ty < types.length; ty++) {
         var fams = byType[types[ty]];
         if (!fams) continue;
@@ -112,15 +109,6 @@ Views.monsters = function (view, params) {
       body.innerHTML = h2;
     }
 
-    chips.onclick = function (e) {
-      var t = e.target;
-      if (!t.getAttribute || !t.getAttribute('data-f')) return;
-      filter.type = t.getAttribute('data-f');
-      var cs = chips.querySelectorAll('.chip');
-      for (var i = 0; i < cs.length; i++) cs[i].classList.remove('active');
-      t.classList.add('active');
-      render();
-    };
     input.oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); }, 110);
     render();
   });

@@ -83,8 +83,8 @@ var MH4U = (function () {
 
   /* ---------------------------------------------------------- helpers */
 
-  function u16(d, o) { return d[o] | (d[o + 1] << 8); }
-  function u32(d, o) { return ((d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)) >>> 0); }
+  function u16(d, o) { return o + 1 < d.length ? d[o] | (d[o + 1] << 8) : 0; }
+  function u32(d, o) { return o + 3 < d.length ? ((d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)) >>> 0) : 0; }
   function put16(d, o, v) { d[o] = v & 255; d[o + 1] = (v >> 8) & 255; }
   function put32(d, o, v) { d[o] = v & 255; d[o + 1] = (v >> 8) & 255; d[o + 2] = (v >> 16) & 255; d[o + 3] = (v >> 24) & 255; }
 
@@ -160,9 +160,10 @@ var MH4U = (function () {
     return null;
   }
 
-  /* only used by the codec round-trip test */
+  /* only used by the codec round-trip test; sized by the payload so the
+     Japanese MH4G block (81328 bytes) encrypts to its own 81336-byte file */
   function encryptUser(data, mode, key) {
-    var d = new Uint8Array(SZ);
+    var d = new Uint8Array(8 + data.length);
     d.set(data, 8);
     put16(d, 0, 16);
     put16(d, 2, key);
@@ -204,7 +205,8 @@ var MH4U = (function () {
 
   /* field offsets are relative to the 81400-byte block AFTER the 8-byte
      header (svanheulen's MH4U user1 Format, Apr 2017) */
-  var O = {
+  /* the character section: identical in every game version */
+  var O_BASE = {
     name: 0x00, hr: 0x2C, hrp: 0x30, funds: 0x34, playG: 0x38, play4: 0x3C,
     /* equipped gear: seven 28-byte structures (weapon first, head sixth,
        talisman last — the game's own order) */
@@ -216,22 +218,74 @@ var MH4U = (function () {
     equipBox: 0x173E,         /* 1400 x 28-byte records */
     palicoMain: 0xC4B0,
     palicoStringers: 0xF338,  /* 5 x 232 */
-    palicoReserves: 0xF7C0,   /* 50 x 232 */
+    palicoReserves: 0xF7C0,  /* 50 x 232 */
     guildQuests: 0xDCA8,      /* 10 x 304, current level at +0x129 */
-    caravanPts: 0xE8A0,
-    card: {
-      hr: 0x12606, name: 0x12608,
-      midTitle: 0x12601, firstTitle: 0x12602, lastTitle: 0x12604,
-      caravanLow: 0x12620, guildLow: 0x12622, guildHigh: 0x12624,
-      guildQuests: 0x12626, arena: 0x12628, caravanHigh: 0x1262A, gRank: 0x1262C,
-      unity: 0x126F4, streetpass: 0x126F8, greeting: 0x126FC,
-      weaponUse: 0x12796,     /* three 32-byte arrays: caravan, guild, arena */
-      playtime: 0x127F8,
-      awards: 0x12E3C,         /* 32-byte bitfield */
-      monsterLog: 0x12E5C,    /* 83 x 10 (kills, captures, largest, smallest, crowns) */
-      arenaLog: 0x131A4      /* 16 x 20, one per arena challenge */
-    }
+    caravanPts: 0xE8A0
   };
+
+  /* the guild card section, as the international MH4U lays it out. The card
+     fields up to the greeting (rank, name, quest counters, unity, StreetPass
+     tags) sit at these offsets in every version. */
+  var O_CARD = {
+    hr: 0x12606, name: 0x12608,
+    midTitle: 0x12601, firstTitle: 0x12602, lastTitle: 0x12604,
+    caravanLow: 0x12620, guildLow: 0x12622, guildHigh: 0x12624,
+    guildQuests: 0x12626, arena: 0x12628, caravanHigh: 0x1262A, gRank: 0x1262C,
+    unity: 0x126F4, streetpass: 0x126F8, greeting: 0x126FC,
+    weaponUse: 0x12796,     /* three 32-byte arrays: caravan, guild, arena */
+    playtime: 0x127F8,
+    awards: 0x12E3C,         /* 32-byte bitfield */
+    monsterLog: 0x12E5C,    /* 82 x 10 (kills, captures, largest, smallest, crowns) */
+    arenaLog: 0x131A4      /* 16 x 20, one per arena challenge */
+  };
+
+  /* The card's layout depends on the game version. Japanese MH4U IS MH4G,
+     and its card drops 0x48 bytes from the middle: the greeting block is
+     0x36 bytes where the international MH4U's is 0x7E, so every card field
+     from the greeting's end on sits 0x48 lower, and user1 itself is 81336
+     bytes instead of 81408 (Heavenfall's save_base documents exactly this:
+     the hunter id at card +0x144 where international saves have +0x18C).
+     The layout is told apart by the block's own length. */
+  var CARD_GREETING_END = 0x126FC + 0x36;   /* where MH4G's greeting ends */
+
+  function cardShift(len) {
+    return len <= 81400 - 0x48 ? -0x48 : 0;
+  }
+
+  /* a card offset corrected for the block's own layout */
+  function cardAt(len, off) {
+    return off >= CARD_GREETING_END ? off + cardShift(len) : off;
+  }
+
+  /* the full offset map for a block of this length */
+  function offsetsFor(len) {
+    var c = O_CARD;
+    return {
+      name: O_BASE.name, hr: O_BASE.hr, hrp: O_BASE.hrp, funds: O_BASE.funds,
+      playG: O_BASE.playG, play4: O_BASE.play4,
+      eq: O_BASE.eq, eqIndex: O_BASE.eqIndex,
+      gunnerPouch: O_BASE.gunnerPouch, itemPouch: O_BASE.itemPouch,
+      itemBox: O_BASE.itemBox, equipBox: O_BASE.equipBox,
+      palicoMain: O_BASE.palicoMain, palicoStringers: O_BASE.palicoStringers,
+      palicoReserves: O_BASE.palicoReserves, guildQuests: O_BASE.guildQuests,
+      caravanPts: O_BASE.caravanPts,
+      card: {
+        hr: c.hr, name: c.name, midTitle: c.midTitle, firstTitle: c.firstTitle,
+        lastTitle: c.lastTitle, caravanLow: c.caravanLow, guildLow: c.guildLow,
+        guildHigh: c.guildHigh, guildQuests: c.guildQuests, arena: c.arena,
+        caravanHigh: c.caravanHigh, gRank: c.gRank, unity: c.unity,
+        streetpass: c.streetpass, greeting: c.greeting,
+        greetingLen: cardShift(len) ? 0x36 : 0x7E,
+        weaponUse: cardAt(len, c.weaponUse), playtime: cardAt(len, c.playtime),
+        awards: cardAt(len, c.awards), monsterLog: cardAt(len, c.monsterLog),
+        arenaLog: cardAt(len, c.arenaLog)
+      }
+    };
+  }
+
+  /* the international MH4U layout, until a block of another length says otherwise */
+  var OFFSETS_MH4U = offsetsFor(81400);
+  var O = OFFSETS_MH4U;
 
   /* one 28-byte equipment record (weapon / armor / talisman) */
   function equipStruct(d, o) {
@@ -298,6 +352,7 @@ var MH4U = (function () {
   }
 
   function parseUser(d) {
+    var O = d.length === 81400 ? OFFSETS_MH4U : offsetsFor(d.length);
     var c = O.card;
     var h = {
       name: utf16(d, O.name, 24),
@@ -317,7 +372,7 @@ var MH4U = (function () {
       cardHr: u16(d, c.hr),
       unity: u32(d, c.unity),
       streetpass: u32(d, c.streetpass),
-      greeting: utf16(d, c.greeting, 126),
+      greeting: utf16(d, c.greeting, c.greetingLen),
       cardPlay: u32(d, c.playtime),
       quests: {
         caravanLow: u16(d, c.caravanLow), caravanHigh: u16(d, c.caravanHigh),
@@ -351,12 +406,14 @@ var MH4U = (function () {
     }
     h.weaponUse.sort(function (a, b) { return b.n - a.n; });
 
-    /* monster log: 83 slots of 10 bytes, one per large monster in the
-       game's own monster table order (the app's monster ids 24..106 are
-       exactly those 83 species in that order). Entry: kills u16,
-       captures u16, largest u16, smallest u16, big-crown u8 (1 silver,
-       2 gold), small-crown u8 (1 mini). */
-    for (var m = 0; m < 83; m++) {
+    /* monster log: 84 slots of 10 bytes — the arena block starts exactly
+       840 bytes on (0x12E5C + 84*10 = 0x131A4, anchored again by the
+       arena end 0x132E4 the wiki lists), and the game has 83 large species
+       incl. the Apex variants, so the table holds all of them in the game's
+       own order plus one spare. Entry: kills u16, captures u16, largest
+       u16, smallest u16, big-crown u8 (1 silver, 2 gold), small-crown u8
+       (1 mini). The app maps entry m onto its monster ids in views_saves. */
+    for (var m = 0; m < 84; m++) {
       var mo = c.monsterLog + m * 10;
       var k = u16(d, mo), cap = u16(d, mo + 2);
       if (k > 60000 || cap > 60000) continue;  /* sanity: unmapped garbage */

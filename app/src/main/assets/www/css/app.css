@@ -888,3 +888,28 @@ body.no-anim #view.screen-back { animation: none; }
 .ks-feed-row.capped, .ks-feed-row.budget { opacity: .38; }
 .ks-feed-row.capped .r-side::after { content: " (capped)"; color: #ff9a5e; }
 .ks-feed-row.budget .r-side::after { content: " (no budget)"; color: #ff9a5e; }
+
+/* ---- the shared filter system (Filters.bar) ---- */
+.fbar { margin-bottom: 12px; }
+.fgrp { margin-bottom: 8px; }
+.flabel {
+  font-size: 10px; letter-spacing: 1.2px; color: var(--text-dim);
+  margin: 0 0 3px 3px; text-transform: uppercase;
+}
+.chip b { color: var(--gold); font-weight: 600; margin-left: 3px; font-size: 10px; }
+select.fsort {
+  background: #241a12; color: var(--text); border: 1px solid #3d2c1c;
+  border-radius: 8px; padding: 7px 10px; font-size: 13px; width: 100%;
+  -webkit-appearance: none; appearance: none; font-family: inherit;
+}
+.fsum {
+  display: -webkit-flex; display: flex; -webkit-justify-content: space-between;
+  justify-content: space-between; -webkit-align-items: center; align-items: center;
+  margin: 2px 3px 10px; min-height: 20px;
+}
+.fcount { font-size: 12px; color: var(--text-dim); }
+.fcount b { color: var(--text); font-weight: 600; }
+.fclear {
+  font-size: 11px; letter-spacing: 0.6px; color: var(--gold);
+  padding: 3px 10px; border: 1px solid #4d3a22; border-radius: 99px; cursor: pointer;
+}
