@@ -129,9 +129,10 @@ MHSave._b64 = function (s) {
 /* save enum -> database translation (community item / equipment tables) */
 MHSave.loadMaps = function () {
   if (MHSave.maps) return Promise.resolve(MHSave.maps);
-  return all([getJSON('data/save_item_map.json'), getJSON('data/save_equip_map.json'), getJSON('data/save_skill_map.json')])
+  return all([getJSON('data/save_item_map.json'), getJSON('data/save_equip_map.json'), getJSON('data/save_skill_map.json'),
+    getJSON('data/save_jewel_map.json'), getJSON('data/save_gq_tables.json')])
     .then(function (rs) {
-      MHSave.maps = { items: rs[0], equip: rs[1], skills: rs[2] };
+      MHSave.maps = { items: rs[0], equip: rs[1], skills: rs[2], jewels: rs[3], gq: rs[4] };
       return MHSave.maps;
     });
 };
@@ -156,6 +157,40 @@ MHSave.equipInfo = function (e) {
     return { kind: 'armor', slot: MH4U.ARMOR_TYPE[e.t], name: entry2 ? entry2[0] : 'Armor #' + e.id, dbId: entry2 ? entry2[1] || 0 : 0 };
   }
   return null;
+};
+
+/* jewel enum id (mh4edit's list) -> decoration name + database id */
+MHSave.jewelName = function (jid) {
+  var j = MHSave.maps && MHSave.maps.jewels[jid];
+  return j ? { name: j[0], dbId: j[1] || 0 } : null;
+};
+
+/* guild quest record -> label with its monsters and weapon bias */
+MHSave.gqLabel = function (q) {
+  if (!MHSave.maps || !MHSave.maps.gq || !q) return '';
+  var gq = MHSave.maps.gq;
+  var parts = [];
+  var mA = gq.monsters[q.monA], mB = gq.monsters[q.monB];
+  if (mA && mA !== 'None') parts.push(mB && mB !== 'None' ? mA + ' + ' + mB : mA);
+  var bias = gq.weaponBias[q.bias];
+  if (bias) parts.push(bias + ' bias');
+  return parts.join(' \u00B7 ');
+};
+
+/* weapon honing byte -> its name */
+MHSave.honingName = function (b) {
+  var gq = MHSave.maps && MHSave.maps.gq;
+  if (!gq) return null;
+  for (var i = 0; i < gq.honing.length; i++) if (gq.honing[i][0] === b) return gq.honing[i][1];
+  return null;
+};
+
+/* kinsect species byte -> its name (jvrs-0's kinsect table) */
+MHSave.kinsectName = function (b) {
+  var gq = MHSave.maps && MHSave.maps.gq;
+  if (!gq || b === undefined || b === null) return null;
+  var k = gq.kinsects[b];
+  return k ? k.split(' \u00B7 ')[0] : null;
 };
 
 MHSave.skillName = function (id) {
@@ -448,9 +483,27 @@ Views.saves = function (view) {
         var ic = info.kind === 'weapon'
           ? 'icons_weapons/icons_' + WEAPON_SLUG[info.cls] + '/' + WEAPON_SLUG[info.cls] + '1.png'
           : 'icons_armor/icons_' + info.slot.toLowerCase() + '/' + info.slot.toLowerCase() + '1.png';
+        /* decorations from the record's three jewel slots */
+        var decos = [];
+        for (var dj = 0; rec.jewels && dj < rec.jewels.length; dj++) {
+          var jn = MHSave.jewelName(rec.jewels[dj].id);
+          if (jn) decos.push(jn.name + (rec.jewels[dj].fixed ? ' (fixed)' : ''));
+        }
+        /* weapon honing + insect glaive kinsect species */
+        var extras = [];
+        if (info.kind === 'weapon') {
+          var hn = MHSave.honingName(rec.honing);
+          if (hn && hn !== 'None') extras.push('Honed: ' + hn);
+          if (info.cls === 'Insect Glaive') {
+            var kn = MHSave.kinsectName(rec.kinsect);
+            if (kn && kn.indexOf('none') === -1) extras.push('Kinsect: ' + kn);
+          }
+        }
         h += '<li class="row"' + (go ? ' data-go="' + go + '"' : '') + '><div class="r-ic"><img loading="lazy" decoding="async" src="' + ic + '"></div>' +
           '<div class="r-main"><div class="r-name">' + esc(info.name) + '</div>' +
-          '<div class="r-sub">' + esc(info.kind === 'weapon' ? info.cls : label) + ' \u00B7 ' + slotsDots(rec.slots || 0) + '</div></div>' +
+          '<div class="r-sub">' + esc(info.kind === 'weapon' ? info.cls : label) + ' \u00B7 ' + slotsDots(rec.slots || 0) +
+          (decos.length ? ' \u00B7 ' + esc(decos.join(', ')) : '') + '</div>' +
+          (extras.length ? '<div class="r-sub gold">' + esc(extras.join(' \u00B7 ')) + '</div>' : '') + '</div>' +
           (go ? '<span class="r-arrow">\u25B6</span>' : '') + '</li>';
         eqShown++;
       }
@@ -469,7 +522,10 @@ Views.saves = function (view) {
         bar('Guild Hall (low)', hu.quests.guildLow, totals.guildLow) +
         bar('Guild Hall (high)', hu.quests.guildHigh, totals.guildHigh) +
         bar('G-Rank', hu.quests.gRank, totals.gRank) +
-        (hu.guildQuestLevels.length ? '<div class="hint" style="margin-top:6px">Guild quests registered: ' + hu.guildQuestLevels.length + ' (levels ' + hu.guildQuestLevels.slice(0).sort(function (a, b) { return b - a; }).join(', ') + ').</div>' : '') +
+        (hu.guildQuests.length ? '<div class="hint" style="margin-top:6px">Guild quests registered: ' + hu.guildQuests.length + ' \u2014 ' +
+          hu.guildQuests.slice(0).sort(function (a, b) { return b.level - a.level; }).map(function (q3) {
+            return 'Lv ' + q3.level + (MHSave.gqLabel(q3) ? ' (' + esc(MHSave.gqLabel(q3)) + ')' : '');
+          }).join(' \u00B7 ') + '.</div>' : '') +
         '<div class="hint" style="margin-top:6px">Cleared counts come from the guild card counters in the save.</div></div>';
 
       /* weapon usage — drawn in the guild card's own order (the same order

@@ -209,10 +209,11 @@ var MH4U = (function () {
     /* equipped gear: seven 28-byte structures (weapon first, head sixth,
        talisman last — the game's own order) */
     eq: { weapon: 0x40, chest: 0x5C, arms: 0x78, waist: 0x94, legs: 0xB0, head: 0xCC, talisman: 0xE8 },
+    eqIndex: 0x104,          /* 7 x u16 worn-gear indexes into the equipment box, 0xFFFF = nothing */
     gunnerPouch: 0xCAF4,      /* 8 slots  (id u16 + count u16) */
     itemPouch: 0xCB14,        /* 24 slots (id u16 + count u16) */
     itemBox: 0x15E,           /* 1400 slots */
-    equipBox: 0x173E,         /* 1500 x 28-byte records */
+    equipBox: 0x173E,         /* 1400 x 28-byte records */
     palicoMain: 0xC4B0,
     palicoStringers: 0xF338,  /* 5 x 232 */
     palicoReserves: 0xF7C0,   /* 50 x 232 */
@@ -238,6 +239,12 @@ var MH4U = (function () {
     var t = d[o];
     if (t === 0) return null;
     var e = { t: t, id: u16(d, o + 2) };
+    /* the three jewel slots (+6/+8/+10): bit 0x8000 marks a fixed jewel */
+    e.jewels = [];
+    for (var jw = 0; jw < 3; jw++) {
+      var jid = u16(d, o + 6 + jw * 2);
+      if (jid) e.jewels.push({ id: jid & 0x7FFF, fixed: !!(jid & 0x8000) });
+    }
     if (t === 6) {
       /* talisman: slots at +1, two skill id/amount pairs at +0xC */
       e.slots = d[o + 1] & 3;
@@ -248,13 +255,20 @@ var MH4U = (function () {
     } else {
       e.slots = (d[o + 0x10] >> 2) & 3;   /* bitfield bits 2-3 */
     }
+    if (t >= 7 && t <= 20) {
+      /* weapon extras (mh4edit / jvrs-0 layout) */
+      e.honing = d[o + 19];              /* 0 / 64 attack / 128 defense / 192 life */
+      e.kinsect = d[o + 15];             /* insect glaive: kinsect species */
+      e.elVal = d[o + 4];                /* relic element value */
+      e.elType = d[o + 5];               /* element id 0-9 */
+    }
     return e;
   }
 
   function itemSlots(d, o, n) {
     var out = [];
     for (var i = 0; i < n; i++) {
-      var id = u16(d, o + i * 4) & 0x7FF;   /* 11-bit item enum */
+      var id = u16(d, o + i * 4);           /* the game's item enum, read raw */
       var cnt = u16(d, o + i * 4 + 2);
       if (cnt > 99) cnt = 99;
       if (id > 0 && cnt > 0) out.push({ id: id, n: cnt });
@@ -323,6 +337,7 @@ var MH4U = (function () {
       stringers: [],
       reserves: [],
       guildQuestLevels: [],
+      guildQuests: [],         /* [{level, bias, monA, monB}] */
       equipped: null
     };
 
@@ -381,22 +396,35 @@ var MH4U = (function () {
       if (any) h.arenaTried.push(ar);
     }
 
-    /* registered guild quests: 10 x 304 bytes, current level at +0x129 */
+    /* registered guild quests: 10 x 304 bytes. Level at +0x129, weapon
+       bias at +0x25, the two monsters at +0x28 and +0x50 (jvrs-0 layout). */
     for (var g = 0; g < 10; g++) {
-      var lv = d[O.guildQuests + g * 304 + 0x129];
-      if (lv > 0) h.guildQuestLevels.push(lv);
+      var qo = O.guildQuests + g * 304;
+      var lv = d[qo + 0x129];
+      if (lv > 0) h.guildQuests.push({
+        level: lv,
+        bias: d[qo + 0x25],
+        monA: d[qo + 0x28],
+        monB: d[qo + 0x50]
+      });
     }
+    h.guildQuestLevels = h.guildQuests.map(function (q2) { return q2.level; });
 
-    /* equipped gear: the seven 28-byte structures */
-    h.equipped = {
-      weapon: equipStruct(d, O.eq.weapon),
-      body: equipStruct(d, O.eq.chest),
-      arms: equipStruct(d, O.eq.arms),
-      waist: equipStruct(d, O.eq.waist),
-      legs: equipStruct(d, O.eq.legs),
-      head: equipStruct(d, O.eq.head),
-      talisman: equipStruct(d, O.eq.talisman)
-    };
+    /* equipped gear: the game stores an index table at +0x104 pointing
+       into the equipment box (0xFFFF = nothing worn); both reference
+       editors read it that way. The inline copies at +0x40 are kept by
+       the game but only trusted if the index itself is out of range. */
+    var EQ_ORDER = ['weapon', 'body', 'arms', 'waist', 'legs', 'head', 'talisman'];
+    var EQ_INLINE = [O.eq.weapon, O.eq.chest, O.eq.arms, O.eq.waist, O.eq.legs, O.eq.head, O.eq.talisman];
+    h.equipped = {};
+    for (var ei = 0; ei < 7; ei++) {
+      var idx = u16(d, O.eqIndex + ei * 2);
+      var rec = null;
+      if (idx === 0xFFFF) rec = null;   /* the game says nothing is worn here */
+      else if (idx < 1400) rec = equipStruct(d, O.equipBox + idx * 28);
+      else rec = equipStruct(d, EQ_INLINE[ei]);   /* out-of-range index: trust the copy */
+      h.equipped[EQ_ORDER[ei]] = rec;
+    }
 
     return h;
   }

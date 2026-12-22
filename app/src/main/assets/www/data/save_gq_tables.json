@@ -1,0 +1,338 @@
+{
+"monsters": [
+"None",
+"Rathian",
+"Rathalos",
+"Pink Rathian",
+"Azure Rathalos",
+"Gold Rathian",
+"Silver Rathalos",
+"Yian Kut-Ku",
+"Blue Yian Kut-Ku",
+"Gypceros",
+"Purple Gypceros",
+"Tigrex",
+"Brute Tigrex",
+"Gendrome",
+"Iodrome",
+"Great Jaggi",
+"Velocidrome",
+"Congalala",
+"Emerald Congalala",
+"Rajang",
+"Kecha Wacha",
+"Tetsucabra",
+"Zamtrios",
+"Najarala",
+"Dalamadur",
+"Seltas",
+"Seltas Queen",
+"Nerscylla",
+"Gore Magala",
+"Shagaru Magala",
+"Yian Garuga",
+"Kushala Daora",
+"Teostra",
+"Akantor",
+"Kirin",
+"Oroshi Kirin",
+"Khezu",
+"Red Khezu",
+"Basarios",
+"Ruby Basarios",
+"Gravios",
+"Black Gravios",
+"Deviljho",
+"Savage Deviljho",
+"Brachydios",
+"Rajang",
+"Dah'ren Mohran",
+"Lagombi",
+"Zinogre",
+"Stygian Zinogre",
+"Gargwa",
+"Rhenoplos",
+"Aptonoth",
+"Popo",
+"Slagtoth",
+"Red Slagtoth",
+"Jaggi",
+"Jaggia",
+"Velociprey",
+"Genprey",
+"Ioprey",
+"Remobra",
+"Delex",
+"Conga",
+"Kelbi",
+"Felyne",
+"Melynx",
+"Altaroth",
+"Bnahabra (Blue)",
+"Bnahabra (Yellow)",
+"Bnahabra (Green)",
+"Bnahabra (Red)",
+"Zamite",
+"Konchu (Yellow)",
+"Konchu (Green)",
+"Konchu (Blue)",
+"Konchu (Red)",
+"Fatalis",
+"Crimson Fatalis",
+"White Fatalis",
+"Molten Tigrex",
+"Rock (small rock)",
+"Rusted Kushala Daora",
+"Dalamadur",
+"Rock (slightly bigger rock)",
+"Rock (large molten rock)",
+"Rock (large invisible rock)",
+"Rock (anothet invisible rock)",
+"Seregios",
+"Gogmazios",
+"Ash Kecha Wacha",
+"Berserk Tetsucabra",
+"Tigerstripe Zamtrios",
+"Tidal Najarala",
+"Desert Seltas",
+"Desert Seltas Queen",
+"Shrouded Nerscylla",
+"Gore Magala",
+"Raging Brachydios",
+"Diablos",
+"Black Diablos",
+"Monoblos",
+"White Monoblos",
+"Chameleos",
+"Big Boulder",
+"Cephadrome",
+"Cephalos",
+"Daimyo Hermitaur",
+"Plum D.Hermitaur",
+"Hermitaur",
+"Shah Dalamadur",
+"Shah Dalamadur",
+"Apex Rajang",
+"Apex Deviljho",
+"Apex Zinogre",
+"Apex Gravios",
+"Ukanlos",
+"Flame Fatalis",
+"Apceros",
+"Apex Diablos",
+"Apex Tidal Najarala",
+"Apex Tigrex",
+"Apex Seregios",
+"(Reinforcement)"
+],
+"weaponBias": [
+"InsectGlaive/ChargeBlade",
+"GreatSword",
+"SnS/DB",
+"Lance",
+"Hammer",
+"Bowgun"
+],
+"honing": [
+[
+0,
+"None"
+],
+[
+64,
+"Attack"
+],
+[
+128,
+"Defense"
+],
+[
+192,
+"Life"
+]
+],
+"elements": [
+[
+0,
+"None"
+],
+[
+1,
+"Fire"
+],
+[
+2,
+"Water"
+],
+[
+3,
+"Thunder"
+],
+[
+4,
+"Dragon"
+],
+[
+5,
+"Ice"
+],
+[
+6,
+"Poison"
+],
+[
+7,
+"Paralysis"
+],
+[
+8,
+"Sleep"
+],
+[
+9,
+"Blast"
+]
+],
+"kinsects": [
+[
+0,
+"Culldrone · Cutting · none"
+],
+[
+1,
+"Reavedrone · Cutting · All Stats S"
+],
+[
+2,
+"Alucanid · Cutting · Attack S"
+],
+[
+3,
+"Monarch Alucanid · Cutting · Attack L"
+],
+[
+4,
+"Empresswing · Cutting · Attack M · Extract Eff. S"
+],
+[
+5,
+"Rigiprayne · Cutting · Stamina S"
+],
+[
+6,
+"Cancadaman · Cutting · Stamina L"
+],
+[
+7,
+"Fiddlebrix · Cutting · Stamina M · Extract Eff. S"
+],
+[
+8,
+"Windchopper · Cutting · Speed S"
+],
+[
+9,
+"Grancathar · Cutting · Speed L"
+],
+[
+10,
+"Pseudocath · Cutting · Speed M · Extract Eff. S"
+],
+[
+11,
+"Elscarad · Cutting · All Stats M · Extract Eff. L"
+],
+[
+12,
+"Mauldrone · Blunt · none"
+],
+[
+13,
+"Pummeldrone · Blunt · All Stats S"
+],
+[
+14,
+"Foebeetle · Blunt · Attack S"
+],
+[
+15,
+"Carnage Beetle · Blunt · Attack L"
+],
+[
+16,
+"Bonnetfille · Blunt · Attack M · Extract Eff. S"
+],
+[
+17,
+"Ladytarge · Blunt · Stamina S"
+],
+[
+18,
+"Ladypavise · Blunt · Stamina L"
+],
+[
+19,
+"Arkmaiden · Blunt · Stamina M · Extract Eff. S"
+],
+[
+20,
+"Gullshad · Blunt · Speed S"
+],
+[
+21,
+"Bullshroud · Blunt · Speed L"
+],
+[
+22,
+"Whispervesp · Blunt · Speed M · Extract Eff. S"
+],
+[
+23,
+"Arginesse · Blunt · All Stats M · Extract Eff. L"
+],
+[
+24,
+"Thunderball · Blunt · none · [unused]"
+],
+[
+25,
+"Bilbobrix · Cutting · Attack+Stamina L · Extract Eff. S · Extract Extend"
+],
+[
+26,
+"Foliacath · Cutting · Stamina+Speed L · Extract Eff. S · Charge Time Down"
+],
+[
+27,
+"Exalted Alucanid · Cutting · Attack+Speed L · Extract Eff. S · Pierce Up"
+],
+[
+28,
+"Great Elscarad · Cutting · All Stats L · Extract UP+Status · Extracts +1"
+],
+[
+29,
+"Ladytower · Blunt · Attack+Stamina L · Extract Eff. S · Extract Extend"
+],
+[
+30,
+"Fleetflammer · Blunt · Stamina+Speed L · Extract Eff. S · Charge Time Down"
+],
+[
+31,
+"Gleambeetle · Blunt · Attack+Speed L · Extract Eff. S · Pierce Up"
+],
+[
+32,
+"Great Arginesse · Blunt · All Stats L · Extract UP+Status · Extracts +1"
+],
+[
+33,
+"Clockmaster · Blunt · Speed S · Extract Extend"
+],
+[
+34,
+"Barrett Hawk · Cutting · Extracts +1 · [unused]"
+]
+]
+}

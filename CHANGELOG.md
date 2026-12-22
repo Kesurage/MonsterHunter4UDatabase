@@ -1,5 +1,15 @@
 # Changelog
 
+## Update 3 (MH4U Database 2.0)
+
+- **Save Status is now built on the reference editors' own save knowledge.** The complete parsing of the working community editors (jvrs-0/MH4U-Save-Editor and mh4edit, both MIT) was ported into the app's reader \u2014 read-only, nothing that can touch the save. Every hunter field, the item box, the pouches, the equipment box and the guild quests now match what those editors see, byte for byte.
+- **The real "inaccurate data" bug: equipped gear.** The game does not store your worn gear where the old wiki table said \u2014 it keeps a small index table (seven u16 entries at +0x104) pointing into the 1400-slot equipment box, and 0xFFFF means nothing is worn there. The app used to read stale inline copies instead, which could show gear you had already taken off. It now reads exactly what the game reads: your worn set from the index table, with no phantom pieces.
+- **Equipped gear shows its decorations now** \u2014 the three jewel slots in every worn record, named (with a fixed marker for locked ones), plus **weapon honing** (Attack / Defense / Life) and the **kinsect species** for an insect glaive, straight from the record.
+- **Guild quests are labelled** with their monsters and weapon bias \u2014 "Lv 86 (Deviljho \u00B7 Hammer bias)" \u2014 using the editors' monster-pool table (124 species, including the rocks, as the game numbers them).
+- **Item ids are read raw** now, exactly as the editors do, and the equipment box is correctly 1400 slots (the app previously read past its end).
+- Everything was re-verified by a new differential test suite: a synthetic save is parsed by the app and checked field-by-field against the reference editors' semantics \u2014 worn-gear indexes, jewels, honing, kinsect, talisman skills, both pouches, the box, the guild quests, weapon usage, awards, arena records and the hunting log.
+
+
 ## Update 2 (MH4U Database 2.0)
 
 - **Save Status — weapon usage was reading the wrong slots.** The last update had the guild card's weapon-order table backwards: Heavy Bowgun is stored BEFORE Light Bowgun (the game's classic internal order, confirmed by the verified MHGU save editor), and the card draws them in its own order — Great Sword, Long Sword, Sword & Shield, Dual Blades, Hammer, Hunting Horn, Lance, Gunlance, Switch Axe, Charge Blade, Insect Glaive, LBG, HBG, Bow. Both are now correct, with a totals line (quests completed with a weapon).
