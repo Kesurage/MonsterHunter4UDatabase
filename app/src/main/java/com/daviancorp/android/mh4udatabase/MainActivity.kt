@@ -478,16 +478,41 @@ class MainActivity : AppCompatActivity() {
 
         /* ---- SAF fallback (SD-card folders, exotic locations) ---- */
 
-        /** Recursively list the SAF folder: JSON [{p, s, m}] of relative paths. */
+        /** Recursively list the SAF folder: JSON [{p, s, m}] of relative paths.
+         *  The save never sits loose in a big tree: it lives under one of the
+         *  known roots (the port's shared folder, an export, a dump's sdmc).
+         *  Probe those first so a storage-root pick finds the port save
+         *  instantly; the bounded full walk stays as the fallback. */
         @JavascriptInterface
         fun listFiles(): String {
             val tree = saveTree ?: return "[]"
             return try {
                 val root = DocumentsContract.getTreeDocumentId(tree)
                 val out = JSONArray()
-                walkTree(tree, root, "", out, 0)
+                var probed = false
+                for (rel in arrayOf(
+                    "khorne-ports/MH4U", "MH4U", "MH4U save", "sdmc", "Checkpoint", "JKSM"
+                )) {
+                    if (probeDir(tree, "$root/$rel", rel, out)) probed = true
+                }
+                if (!probed) walkTree(tree, root, "", out, 0)
                 out.toString()
             } catch (e: Exception) { "[]" }
+        }
+
+        /** Walk one known subfolder if it exists under the picked tree;
+         *  true when it produced anything. */
+        private fun probeDir(tree: Uri, docId: String, rel: String, out: JSONArray): Boolean {
+            return try {
+                val uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+                var isDir = false
+                contentResolver.query(
+                    uri, arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null
+                )?.use { c -> if (c.moveToFirst()) isDir = c.getString(0) == DocumentsContract.Document.MIME_TYPE_DIR }
+                if (!isDir) return false
+                walkTree(tree, docId, rel, out, 0)
+                out.length() > 0
+            } catch (_: Exception) { false }
         }
 
         /** Read one file (relative path) as base64. */
@@ -534,7 +559,7 @@ class MainActivity : AppCompatActivity() {
 
         /** SAF walk bounded so a mis-picked folder can't hang the app. */
         private fun walkTree(tree: Uri, parentDocId: String, rel: String, out: JSONArray, depth: Int) {
-            if (depth > 10 || out.length() > 4000) return
+            if (depth > 16 || out.length() > 8000) return
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)
             contentResolver.query(
                 children,
@@ -547,7 +572,7 @@ class MainActivity : AppCompatActivity() {
                 ),
                 null, null, null
             )?.use { c ->
-                while (c.moveToNext() && out.length() <= 4000) {
+                while (c.moveToNext() && out.length() <= 8000) {
                     val docId = c.getString(0)
                     val name = c.getString(1) ?: continue
                     val mime = c.getString(2) ?: ""

@@ -120,12 +120,16 @@ MHSave._onScan = function (rootsJson) {
   cb && cb();
 };
 
-/* forget the choice and look for the save again from scratch */
+/* forget the choice and look for the save again from scratch — both the
+   direct root AND a previously picked SAF folder, so a wrong pick can
+   always be undone (the folder choice is never permanent) */
 MHSave.rescan = function (cb) {
   if (MHSave.native() === 'android') {
     try { MHNative.clearDirectRoot(); } catch (e) {}
+    try { MHNative.forgetFolder(); } catch (e) {}
   }
   MHSave.mode.type = 'none'; MHSave.mode.root = null;
+  MHSave.files = null; MHSave.dataDirs = null;
   var m = null;
   try { m = JSON.parse(MHNative.getSaveMode()); } catch (e) {}
   MHSave.mode.granted = m ? !!m.granted : false;
@@ -135,6 +139,9 @@ MHSave.rescan = function (cb) {
   }
   cb && cb();
 };
+
+/* the CHANGE FOLDER button: same as rescan, phrased for the user */
+MHSave.changeFolder = function (cb) { MHSave.rescan(cb); };
 
 MHSave._b64 = function (s) {
   var bin = atob(s), u8 = new Uint8Array(bin.length);
@@ -243,15 +250,18 @@ MHSave.detect = function (files) {
   for (var i = 0; i < files.length; i++) byName[files[i].p] = files[i];
   var dirs = {};
   var re = /(^|\/)(?:sdmc\/)?(?:Nintendo 3DS\/[^/]+\/[^/]+\/)?title\/00040000\/(00126300|00126100|0011d700)\/data\/00000001\/(user[123]|system)$/;
-  var direct = /(^|\/)user[123]$/;
+  var direct = /(^|\/)(user[123]|system)$/;
   for (var p in byName) {
     var m = p.match(re), d, game = null;
     if (m) { d = p.slice(0, p.length - m[3].length - 1); game = m[2]; }
-    else if (direct.test(p) && byName[p.replace(/user[123]$/, 'system')]) { d = p.slice(0, p.length - 6); }
+    else if (direct.test(p) && (byName[p.replace(/user[123]$/, 'system')] || byName[p].s === 81408)) {
+      /* bare files: the picked folder IS the save folder — no separator to strip */
+      d = p.indexOf('/') === -1 ? '' : p.slice(0, p.lastIndexOf('/'));
+    }
     else continue;
     if (!dirs[d]) dirs[d] = { dir: d, game: game, slots: {} };
     if (!game) dirs[d].game = null;
-    var nm = p.slice(d.length + 1);
+    var nm = d ? p.slice(d.length + 1) : p;
     dirs[d].slots[nm] = byName[p];
   }
   var out = [];
@@ -337,10 +347,17 @@ Views.saves = function (view) {
     }
     MHSave.refresh(function () {
     if (!MHSave.dataDirs.length) {
+      var seen = MHSave.files || [];
+      var sample = seen.slice(0, 4).map(function (f) { return esc(f.p) + ' (' + (f.s ? Math.round(f.s / 1024) + ' KB' : 'empty') + ')'; }).join(' \u00B7 ');
       view.innerHTML = '<div class="card"><div class="card-title">' + icon('book') + 'Save Status</div>' +
         '<div class="hint" style="margin-bottom:8px">No MH4U save data found in this folder yet.</div>' +
-        '<div class="kv"><div class="k">Expected</div><div class="v">A folder containing <span class="gold">sdmc/Nintendo 3DS/…/title/00040000/00126300/data/00000001/</span> — the 4u-native port\u2019s save folder, a Checkpoint/JKSM dump or a Citra/Azahar user folder.</div></div>' +
-        '<button class="btn gold" id="sv-pick" style="margin-top:10px">' + icon('search') + ' CHOOSE ANOTHER FOLDER</button></div>';
+        '<div class="kv"><div class="k">What it reads</div><div class="v">A folder holding <span class="gold">user1</span> (an 80 KB MH4U save) with its <span class="gold">system</span> file — that folder itself, or any folder above it (sdmc, the port\u2019s folder, a Checkpoint/JKSM dump, a Citra/Azahar user folder).</div></div>' +
+        (seen.length ? '<div class="kv"><div class="k">This folder holds</div><div class="v small">' + seen.length + ' files \u2014 ' + sample + '</div></div>' : '') +
+        '<div class="hint" style="margin-top:8px">Not sure? Point it at the folder that directly contains <span class="gold">user1</span>.</div>' +
+        '<div style="display:-webkit-flex;display:flex;gap:8px;margin-top:10px">' +
+        '<button class="btn gold" id="sv-change" style="-webkit-flex:1;flex:1">' + icon('search') + ' CHANGE FOLDER</button>' +
+        '<button class="btn" id="sv-pick" style="-webkit-flex:1;flex:1">' + icon('up') + ' PICK A FOLDER</button></div></div>';
+      MHSave._bindChange(view);
       MHSave._bindPick(view);
       return;
     }
@@ -402,9 +419,7 @@ Views.saves = function (view) {
         ? '<div class="kv"><div class="k">Status</div><div class="v gold">The 4u-native port has the game open right now — changes show up here live.</div></div>'
         : '<div class="kv"><div class="k">Status</div><div class="v">Watching the folder — saves update here within seconds.</div></div>') +
       '<div style="display:-webkit-flex;display:flex;gap:8px;margin-top:10px">' +
-      (isDirect
-        ? '<button class="btn" id="sv-scan" style="-webkit-flex:1;flex:1">' + icon('search') + ' LOOK AGAIN</button>'
-        : '<button class="btn" id="sv-pick" style="-webkit-flex:1;flex:1">' + icon('search') + ' CHANGE FOLDER</button>') +
+      '<button class="btn" id="sv-change" style="-webkit-flex:1;flex:1">' + icon('search') + ' CHANGE FOLDER</button>' +
       '<button class="btn ghost" id="sv-re" style="-webkit-flex:1;flex:1">' + icon('up') + ' RE-READ NOW</button></div></div>';
 
     /* slot tabs */
@@ -424,7 +439,10 @@ Views.saves = function (view) {
     var dec = parseSlot(dir, st.slot);
     var boxHu = null;
     if (!dec) {
-      h += '<div class="card"><div class="hint">Hunter slot ' + st.slot + ' is empty or unreadable — it may be an unused save slot, or not a decrypted MH4U save (raw .sav cartridge dumps are encrypted with console keys and cannot be read).</div></div>';
+      var sf = dir.slots['user' + st.slot];
+      h += '<div class="card"><div class="hint">Hunter slot ' + st.slot + ' is empty or unreadable.</div>' +
+        (sf ? '<div class="kv" style="margin-top:8px"><div class="k">File</div><div class="v small">' + esc(sf.p) + ' \u2014 ' + sf.s.toLocaleString() + ' bytes</div></div>' : '') +
+        '<div class="hint" style="margin-top:6px">An unused slot reads 0 bytes \u2014 that is fine. A raw cartridge .sav dump (encrypted with your console\u2019s unique keys) can never be read here; the 4u-native port\u2019s own save always opens. If this slot should have a hunter, tap <b>Change folder</b> above and point it straight at the folder containing user1.</div></div>';
     } else {
       var hu = MH4U.parseUser(dec.data);
       boxHu = hu;
@@ -736,15 +754,11 @@ Views.saves = function (view) {
         };
       })(dirChips[dc]);
     }
-    var scan = document.getElementById('sv-scan');
-    if (scan) scan.onclick = function () {
+    var change = document.getElementById('sv-change');
+    if (change) change.onclick = function () {
       view.innerHTML = loading();
-      MHSave.rescan(function () {
-        if (MHSave.mode.type === 'none') { view.innerHTML = noRootCard(); MHSave._bindNone(view); return; }
-        MHSave.refresh(function () {
-          if (!MHSave.dataDirs.length) { view.innerHTML = noRootCard(); MHSave._bindNone(view); return; }
-          MHSave.loadAll().then(render).catch(function (e) { renderError(view, e); });
-        });
+      MHSave.changeFolder(function () {
+        MH.go('#/saves'); MH.route(false);
       });
     };
     var re = document.getElementById('sv-re');
@@ -850,6 +864,18 @@ MHSave._bindNone = function (view) {
     MHSave.rescan(function () { MH.go('#/saves'); MH.route(false); });
   };
   MHSave._bindPick(view);
+};
+
+/* the forget-and-look-again button on every failure card */
+MHSave._bindChange = function (view) {
+  var b = view.querySelector('#sv-change') || document.getElementById('sv-change');
+  if (!b) return;
+  b.onclick = function () {
+    view.innerHTML = loading();
+    MHSave.changeFolder(function () {
+      MH.go('#/saves'); MH.route(false);
+    });
+  };
 };
 
 MHSave._bindPick = function (view) {

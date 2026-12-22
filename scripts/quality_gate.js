@@ -142,6 +142,25 @@ check(hu3.guildQuests.length === 2 && hu3.guildQuests[0].level === 86 && hu3.gui
   hu3.guildQuests[0].monA === 41 && hu3.guildQuests[1].monB === 12, 'guild quests decode level, bias and both monsters');
 console.log('codec + parser: ' + (fails ? 'SEE ABOVE' : 'OK'));
 
+/* ---- folder shapes: every way a user can point at a save ---- */
+var bare = MHSave.detect([
+  { p: 'system', s: 512, m: 1 }, { p: 'user1', s: 81408, m: 1 }, { p: 'user2', s: 0, m: 1 }, { p: 'user3', s: 0, m: 1 }
+]);
+check(bare.length === 1 && bare[0].slots.user1 && bare[0].slots.user1.p === 'user1' && bare[0].slots.system,
+  'the picked folder IS the save folder (bare system+user1) detects');
+var bareAlone = MHSave.detect([{ p: 'user1', s: 81408, m: 1 }]);
+check(bareAlone.length === 1, 'a lone exact-size user1 also detects (no system file beside it)');
+var cp = MHSave.detect([{ p: 'MH4U save/system', s: 512, m: 1 }, { p: 'MH4U save/user1', s: 81408, m: 1 }]);
+check(cp.length === 1 && cp[0].slots.user1.p === 'MH4U save/user1', 'the port\u2019s export subfolder (MH4U save/) detects');
+var sdmc = MHSave.detect([
+  { p: 'Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/00126300/data/00000001/system', s: 512, m: 1 },
+  { p: 'Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/00126300/data/00000001/user1', s: 81408, m: 1 }
+]);
+check(sdmc.length === 1 && sdmc[0].game === '00126300', 'a folder picked at sdmc itself detects with its region');
+var noise = MHSave.detect([{ p: 'readme.txt', s: 10, m: 1 }, { p: 'user1', s: 12345, m: 1 }]);
+check(noise.length === 0, 'a random small user1-shaped file with no system sibling does not detect');
+console.log('folder shapes: ' + (fails ? 'SEE ABOVE' : 'OK'));
+
 /* ============ 3. cold-start save flow through the async bridge ============ */
 var encFull = MH4U.encryptUser(d, 1, 77);
 var ROOT = '/storage/emulated/0/khorne-ports/MH4U';

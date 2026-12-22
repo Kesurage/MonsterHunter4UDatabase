@@ -1,5 +1,14 @@
 # Changelog
 
+## Update 5 (MH4U Database 2.0)
+
+- **Fixed: picking the save folder itself now works.** If you pointed the app at the folder that directly contains <span>user1</span> \u2014 the most natural pick \u2014 it was rejected: the folder matcher assumed the full port folder tree above it. That exact case is fixed, and every other shape now works too: the folder with <span>user1</span>+<span>system</span> directly in it, a lone exact-size user1, the port\u2019s \u201CMH4U save\u201D export subfolder, the sdmc folder, Checkpoint/JKSM dumps, and the full port/Citra layout.
+- **Never stuck on one folder again.** Every card in the Save Status now has a <span>CHANGE FOLDER</span> button, and changing truly forgets the previous choice \u2014 both the auto-found folder and a manually picked one (before, a manual pick could stick forever).
+- **The failure cards now tell you what the app actually sees**: the folder you pointed at, how many files it holds and which ones, the exact size of an unreadable save slot \u2014 instead of a bare \u201Ccan\u2019t read\u201D.
+- **Deep folders through the storage picker.** A folder picked with the system picker was walked only 10 levels deep \u2014 the port\u2019s save sits 12 levels down, so a storage-root pick could never reach it. The walk now goes 16 deep, and it checks the known locations first (khorne-ports, sdmc, Checkpoint, JKSM) so big folder picks find the save instantly.
+- Every shape is covered by the automated tests: the quality gate checks each folder layout, and the browser end-to-end run boots the real app against a synthetic port folder in every shape \u2014 bare, sdmc, and full tree \u2014 plus a 34-case adversarial save fuzz that confirms no real save can crash the render.
+
+
 ## Update 4 (MH4U Database 2.0)
 
 - **Fixed: Save Status could hang on "Loading\u2026" forever.** If you opened Save Status before visiting any other section \u2014 which is exactly what you do on a first run \u2014 the render reached for quest and item data that had not been loaded yet, the render failed, and the spinner never went away. The Save Status now loads everything it needs itself and always shows a real card \u2014 never an eternal spinner, even if something does fail.
