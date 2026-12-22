@@ -217,7 +217,12 @@ MH.glaiveExtras = function (view) {
       else groups.elem.push(ne);
     }
     h += '<div class="card"><div class="card-title">' + icon('craft') + 'Pick a Feed</div>' +
-      '<div class="hint" style="margin-bottom:8px">+ nectars trade another stat down; ++ nectars push hard (12\u00d7 Power++ takes Power 60\u219296, the classic first evolve).</div>';
+      '<div class="chip-row" id="ks-tier">' +
+      '<span class="chip small active" data-t="all">ALL</span>' +
+      '<span class="chip small" data-t="0">BASIC (+1)</span>' +
+      '<span class="chip small" data-t="1">PLUS (+2)</span>' +
+      '<span class="chip small" data-t="2">PLUS PLUS (+3)</span></div>' +
+      '<div class="hint" style="margin:8px 0">+ nectars trade another stat down; ++ nectars push hard (12\u00d7 Power++ takes Power 60\u219296, the classic first evolve). Feeds that no longer fit the cap or the growth budget are dimmed.</div>';
     var order = ['power', 'speed', 'stamina', 'elem'];
     for (var g = 0; g < order.length; g++) {
       h += '<div class="section-h" style="margin:' + (g ? '12px' : '2px') + ' 0 6px">' + groupTitle(order[g]) + '<span class="section-h-line"></span></div>';
@@ -233,7 +238,16 @@ MH.glaiveExtras = function (view) {
         for (var ee in eff.elems) {
           if (eff.elems[ee]) effParts.push(KS_ELEM_LABEL[ee] + ' ' + (eff.elems[ee] > 0 ? '+' : '') + eff.elems[ee]);
         }
-        h += '<div class="ks-feed-row" data-nid="' + ne2.id + '">' +
+        var cls2 = ksClassify(ne2);
+        var feedTier = cls2.statOnly ? (ne2.name.indexOf('++') !== -1 ? 2 : (ne2.name.indexOf('+') !== -1 ? 1 : 0)) : cls2.tier;
+        var unaff = '';
+        if (ks.totalGrowth + eff.growth > KS_LEVELS * KS_GAUGE) unaff = ' budget';
+        else {
+          for (var sk in eff.stats) {
+            if (eff.stats[sk] > 0 && ks.stats[sk] >= KS_CAP) unaff = ' capped';
+          }
+        }
+        h += '<div class="ks-feed-row' + unaff + '" data-nid="' + ne2.id + '" data-t="' + feedTier + '">' +
           slotImg(icn, '', 'bug') +
           '<div class="r-main"><div class="r-name" style="font-size:12.5px">' + esc(ne2.name) + '</div>' +
           '<div class="r-sub">' + esc(effParts.join(' \u00b7 ') || '—') + '</div></div>' +
@@ -243,6 +257,22 @@ MH.glaiveExtras = function (view) {
     h += '</div>';
 
     view.innerHTML = h;
+
+    /* tier filter: show only the chosen nectar tier */
+    var tierRow = document.getElementById('ks-tier');
+    if (tierRow) {
+      tierRow.onclick = function (e) {
+        var t = e.target;
+        if (!t.getAttribute || t.getAttribute('data-t') === null) return;
+        var want = t.getAttribute('data-t');
+        var cs = tierRow.querySelectorAll('.chip');
+        for (var i = 0; i < cs.length; i++) cs[i].classList.toggle('active', cs[i] === t);
+        var rows = view.querySelectorAll('.ks-feed-row');
+        for (var r = 0; r < rows.length; r++) {
+          rows[r].style.display = (want === 'all' || rows[r].getAttribute('data-t') === want) ? '' : 'none';
+        }
+      };
+    }
 
     /* ---- simulator logic ---- */
     function starlessGauge(used, max) {

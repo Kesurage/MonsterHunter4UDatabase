@@ -1,5 +1,17 @@
 # Changelog
 
+## Update 2 (MH4U Database 2.0)
+
+- **Save Status — weapon usage was reading the wrong slots.** The last update had the guild card's weapon-order table backwards: Heavy Bowgun is stored BEFORE Light Bowgun (the game's classic internal order, confirmed by the verified MHGU save editor), and the card draws them in its own order — Great Sword, Long Sword, Sword & Shield, Dual Blades, Hammer, Hunting Horn, Lance, Gunlance, Switch Axe, Charge Blade, Insect Glaive, LBG, HBG, Bow. Both are now correct, with a totals line (quests completed with a weapon).
+- **Guild Card panel** — a card in the game's own style: hunter name, HR, play time, quest clears per category, awards, arena records and guild quests at a glance. Arena Records list which of the 16 challenges have clears, with their goals. Guild-card titles are shown as their message ids (the game looks their text up in its own files).
+- **Item box rebuilt.** The whole box now shows, in the game's own slot order, with item kinds / total items / free slots counts, searchable. The gunner pouch (ammo & coatings you carry) now displays alongside the item pouch, with links to every item.
+- **The save-data tables were cross-validated against two independent editors'** game-table extracts (items, every equipment class, skills) — the app's name mappings line up with the save's own enums everywhere.
+- **Quest board: the urgent quests sat at the wrong rank.** Promotion urgents belong to the tier you take them at — Rathian's Wrath is the HR4 urgent (4★), Ore D'oeuvre the HR5 urgent (5★), Stop the Wheel the HR6 urgent (6★), Seer of Swords the G1 urgent (8★), A Plague Awoken the G2 urgent (9★). All five verified against community progression guides and moved; low-rank urgents were already right. G-rank boards now draw as G★1/G★2/G★3 like the game, and rank labels carry their hunter-rank ranges (LR HR1-3, HR HR4-7).
+- **Weapon Matchup on every monster (the kiranico feature):** pick any weapon class and any weapon in the forge — the app works out its true raw (display attack divided by the class divider), sharpness multiplier (red through purple), element and affinity, and shows damage per body part for a neutral hit. Gold marks the softest spot.
+- **Kinsect simulator:** nectar feeds filter by tier (basic / + / ++), and feeds that can no longer fit (stat capped or growth budget spent) are dimmed and marked.
+- Bug fixes: bows' affinity is now numeric data (was text), a stray untranslated placeholder in one weapon's upgrade cost is gone, and the whole database re-passed the integrity audit.
+
+
 ## Update 1 (MH4U Database 2.0)
 
 - **Save Status reads the save correctly now.** The whole hunting-record table was rebuilt: the save's 83 monster-log slots are the game's 83 large-monster species in the game's own order (verified against the community save-format documentation and the classic editor's source) — the old 68-species list with a guess at the tail slots was wrong, and records could show against the wrong monster. Weapon usage now follows the game's equipment-type order (Light Bowgun before Heavy Bowgun, as the game itself numbers them) instead of a made-up order. Play time reads the guild card's own counter.

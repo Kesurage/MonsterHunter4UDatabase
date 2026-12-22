@@ -386,6 +386,41 @@ Views.saves = function (view) {
         (hu.greeting ? '<div class="kv"><div class="k">Greeting</div><div class="v">\u201C' + esc(hu.greeting) + '\u201D</div></div>' : '') +
         '</div>';
 
+      /* guild card — the card the game itself shows other hunters */
+      h += '<div class="card" style="border:1px solid #3d3324;background:linear-gradient(160deg,#241d12,#1a150d)">' +
+        '<div class="card-title">' + icon('scroll') + 'Guild Card</div>' +
+        '<div class="row" style="border-bottom:1px solid var(--line)">' +
+        slotImg('icons_monster/MH4U-Palico_Icon.png', 'lg', 'claw') +
+        '<div class="r-main"><div class="r-name" style="font-size:15px;color:#f1dfb2">' + esc(hu.cardName || hu.name || 'Hunter') + '</div>' +
+        '<div class="r-sub">HR ' + (hu.cardHr || hu.hr) + ' \u00B7 ' + tier.label + '</div></div>' +
+        '<div class="r-side" style="text-align:right"><span class="gold" style="font-size:13px">' + fmtTime(hu.playSeconds) + '</span><br><span class="muted small">played</span></div></div>' +
+        '<div class="statline" style="margin-top:10px">' +
+        '<div class="stat"><div class="s-v">' + hu.quests.caravanLow + '</div><div class="s-l">Caravan LR</div></div>' +
+        '<div class="stat"><div class="s-v">' + hu.quests.caravanHigh + '</div><div class="s-l">Caravan HR</div></div>' +
+        '<div class="stat"><div class="s-v">' + hu.quests.guildLow + '</div><div class="s-l">Hall LR</div></div>' +
+        '<div class="stat"><div class="s-v">' + hu.quests.guildHigh + '</div><div class="s-l">Hall HR</div></div>' +
+        '<div class="stat"><div class="s-v">' + hu.quests.gRank + '</div><div class="s-l">G Rank</div></div></div>' +
+        '<div class="statline" style="margin-top:6px">' +
+        '<div class="stat"><div class="s-v">' + hu.awards + '</div><div class="s-l">Awards</div></div>' +
+        '<div class="stat"><div class="s-v">' + hu.quests.arena + '</div><div class="s-l">Arena Cleared</div></div>' +
+        '<div class="stat"><div class="s-v">' + hu.arenaTried.length + '/' + (arena.length || 16) + '</div><div class="s-l">Arena Records</div></div>' +
+        '<div class="stat"><div class="s-v">' + hu.guildQuestLevels.length + '</div><div class="s-l">Guild Quests</div></div></div>' +
+        ((hu.cardFirstTitle || hu.cardLastTitle || hu.cardMidTitle) ? '<div class="kv" style="margin-top:8px"><div class="k">Titles</div><div class="v">' + hu.cardFirstTitle + ' / ' + hu.cardMidTitle + ' / ' + hu.cardLastTitle + ' <span class="muted small">(message ids)</span></div></div>' : '') +
+        '<div class="hint" style="margin-top:8px">Titles are stored as message ids in the save \u2014 the game looks their text up in its own message files, so they are shown here as numbers.</div></div>';
+
+      /* arena records: which of the 16 challenges have a clear on file */
+      if (hu.arenaTried.length && arena.length) {
+        h += '<div class="card"><div class="card-title">' + icon('scroll') + 'Arena Records</div><ul class="row-list">';
+        for (var at = 0; at < hu.arenaTried.length; at++) {
+          var aq2 = arena[hu.arenaTried[at]];
+          h += '<li class="row"><div class="r-ic">' + icon('scroll') + '</div>' +
+            '<div class="r-main"><div class="r-name">' + esc(aq2 && aq2.name ? aq2.name : 'Challenge ' + (hu.arenaTried[at] + 1)) + '</div>' +
+            '<div class="r-sub">' + esc(aq2 && aq2.goal ? aq2.goal : '') + (aq2 && aq2.ppl ? ' \u00B7 ' + aq2.ppl + 'P' : '') + '</div></div>' +
+            '<span class="badge hr">RECORD</span></li>';
+        }
+        h += '</ul><div class="hint" style="margin-top:6px">Challenges with a clear time on record, in the arena\u2019s own order.</div></div>';
+      }
+
       /* equipped gear — the seven 28-byte structures */
       var eq = hu.equipped;
       h += '<div class="card"><div class="card-title">' + icon('sword') + 'Equipped Gear</div><ul class="row-list">';
@@ -437,28 +472,49 @@ Views.saves = function (view) {
         (hu.guildQuestLevels.length ? '<div class="hint" style="margin-top:6px">Guild quests registered: ' + hu.guildQuestLevels.length + ' (levels ' + hu.guildQuestLevels.slice(0).sort(function (a, b) { return b - a; }).join(', ') + ').</div>' : '') +
         '<div class="hint" style="margin-top:6px">Cleared counts come from the guild card counters in the save.</div></div>';
 
-      /* weapon usage — which classes this hunter actually plays */
+      /* weapon usage — drawn in the guild card's own order (the same order
+         the game draws its usage chart in), counts across every venue */
       if (hu.weaponUse.length) {
-        h += '<div class="card"><div class="card-title">' + icon('sword') + 'Weapon Usage (' + hu.weaponUse.length + ' classes)</div><ul class="row-list">';
-        var maxUse = hu.weaponUse[0].n;
-        for (var wu = 0; wu < hu.weaponUse.length && wu < 7; wu++) {
-          var U = hu.weaponUse[wu];
+        var byCls = {};
+        for (var wu = 0; wu < hu.weaponUse.length; wu++) byCls[hu.weaponUse[wu].cls] = hu.weaponUse[wu].n;
+        var cardOrder = ['Great Sword', 'Long Sword', 'Sword and Shield', 'Dual Blades', 'Hammer',
+          'Hunting Horn', 'Lance', 'Gunlance', 'Switch Axe', 'Charge Blade', 'Insect Glaive',
+          'Light Bowgun', 'Heavy Bowgun', 'Bow'];
+        var rows = [];
+        var maxUse = 0, totalUse = 0;
+        for (var co = 0; co < cardOrder.length; co++) {
+          var n = byCls[cardOrder[co]] || 0;
+          totalUse += n;
+          if (n > maxUse) maxUse = n;
+          if (n) rows.push({ cls: cardOrder[co], n: n });
+        }
+        h += '<div class="card"><div class="card-title">' + icon('sword') + 'Weapon Usage</div>' +
+          '<div class="statline" style="margin-bottom:8px"><div class="stat"><div class="s-v">' + totalUse + '</div><div class="s-l">Quests with a weapon</div></div>' +
+          '<div class="stat"><div class="s-v">' + rows.length + '/14</div><div class="s-l">Classes Used</div></div></div><ul class="row-list">';
+        for (var r2 = 0; r2 < rows.length; r2++) {
+          var U = rows[r2];
           var slug = WEAPON_SLUG[U.cls];
           h += '<li class="row"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_weapons/icons_' + slug + '/' + slug + '1.png"></div>' +
             '<div class="r-main"><div class="r-name">' + esc(U.cls) + '</div>' +
             '<div class="wk-bar"><div class="wk-fill" style="-webkit-transform:scaleX(' + (maxUse ? U.n / maxUse : 0) + ');transform:scaleX(' + (maxUse ? U.n / maxUse : 0) + ');background:var(--gold)"></div></div></div>' +
-            '<div class="r-side">' + U.n + '<br><span class="muted small">hunts</span></div></li>';
+            '<div class="r-side">' + U.n + '<br><span class="muted small">quests</span></div></li>';
         }
-        h += '</ul><div class="hint" style="margin-top:6px">Hunt counts across caravan, guild hall and arena, listed in the game\u2019s own weapon order (heavy bowgun before light bowgun, as the game numbers them).</div></div>';
+        h += '</ul><div class="hint" style="margin-top:6px">Quests completed with each class across caravan, guild hall and arena, in the same order the guild card draws its own chart.</div></div>';
       }
 
-      /* item box + pouch */
+      /* item box + pouch: the whole box, in the game's own slot order */
       var boxCount = hu.itemBox.length;
-      h += '<div class="card"><div class="card-title">' + icon('bag') + 'Item Box (' + boxCount + ' kinds / 1400 slots)</div>' +
+      var boxStacks = 0;
+      for (var bs = 0; bs < hu.itemBox.length; bs++) boxStacks += hu.itemBox[bs].n;
+      h += '<div class="card"><div class="card-title">' + icon('bag') + 'Item Box</div>' +
+        '<div class="statline" style="margin-bottom:8px">' +
+        '<div class="stat"><div class="s-v">' + boxCount + '</div><div class="s-l">Item Kinds</div></div>' +
+        '<div class="stat"><div class="s-v">' + boxStacks.toLocaleString() + '</div><div class="s-l">Total Items</div></div>' +
+        '<div class="stat"><div class="s-v">' + (1400 - boxCount) + '</div><div class="s-l">Free Slots</div></div></div>' +
         '<div class="searchbar">' + icon('search') + '<input id="sv-item-q" type="text" placeholder="Search your box\u2026"></div>' +
         '<ul class="row-list" id="sv-items"></ul></div>';
 
-      if (hu.pouch.length) {
+      if (hu.pouch.length || hu.gunnerPouch.length) {
         h += '<div class="card"><div class="card-title">' + icon('bag') + 'Item Pouch (carrying)</div><ul class="row-list">';
         for (var po = 0; po < hu.pouch.length; po++) {
           var pit = MHSave.itemName(hu.pouch[po].id);
@@ -467,6 +523,19 @@ Views.saves = function (view) {
           h += '<li class="row"' + (pdb ? ' data-go="#/item/' + pdb.id + '"' : '') + '>' +
             (pdb ? Views._itemRow(pdb).replace('<div class="r-side small">R' + pdb.rar + '</div>', '<div class="r-side">&times;' + hu.pouch[po].n + '</div>') :
               '<div class="r-ic"><img loading="lazy" decoding="async" src="icons_items/Jewel-Unknown.png"></div><div class="r-main"><div class="r-name">' + esc(pit.name) + '</div></div><div class="r-side">&times;' + hu.pouch[po].n + '</div>') + '</li>';
+        }
+        h += '</ul></div>';
+      }
+
+      if (hu.gunnerPouch.length) {
+        h += '<div class="card"><div class="card-title">' + icon('bag') + 'Gunner Pouch (ammo &amp; coatings)</div><ul class="row-list">';
+        for (var gp = 0; gp < hu.gunnerPouch.length; gp++) {
+          var git = MHSave.itemName(hu.gunnerPouch[gp].id);
+          if (!git) continue;
+          var gdb = git.dbId ? DB.byId('items', git.dbId) : null;
+          h += '<li class="row"' + (gdb ? ' data-go="#/item/' + gdb.id + '"' : '') + '>' +
+            (gdb ? Views._itemRow(gdb).replace('<div class="r-side small">R' + gdb.rar + '</div>', '<div class="r-side">&times;' + hu.gunnerPouch[gp].n + '</div>') :
+              '<div class="r-ic"><img loading="lazy" decoding="async" src="icons_items/Ammo-Orange.png"></div><div class="r-main"><div class="r-name">' + esc(git.name) + '</div></div><div class="r-side">&times;' + hu.gunnerPouch[gp].n + '</div>') + '</li>';
         }
         h += '</ul></div>';
       }
@@ -620,8 +689,8 @@ Views.saves = function (view) {
       var drawItems = function (term) {
         var out = '';
         var shown = 0;
-        var sorted = hu2.itemBox.slice(0).sort(function (a, b) { return b.n - a.n; });
-        for (var i = 0; i < sorted.length && shown < 60; i++) {
+        var sorted = hu2.itemBox;   /* the game's own slot order */
+        for (var i = 0; i < sorted.length; i++) {
           var e = MHSave.itemName(sorted[i].id);
           if (!e) continue;
           var it = e.dbId ? DB.byId('items', e.dbId) : null;

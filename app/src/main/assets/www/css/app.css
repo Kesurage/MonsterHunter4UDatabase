@@ -883,3 +883,8 @@ body.no-anim #view.screen-back { animation: none; }
 .chip:active, .tgl:active, .nav-item:active { transform: scale(.92); }
 .menu-item:active, .home-tile:active, .ks-feed-row:active { transform: scale(.98); }
 .row:active { transform: scale(.985); }
+
+/* kinsect feeds that no longer fit: dimmed, still readable */
+.ks-feed-row.capped, .ks-feed-row.budget { opacity: .38; }
+.ks-feed-row.capped .r-side::after { content: " (capped)"; color: #ff9a5e; }
+.ks-feed-row.budget .r-side::after { content: " (no budget)"; color: #ff9a5e; }

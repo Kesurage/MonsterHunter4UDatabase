@@ -183,13 +183,17 @@ var MH4U = (function () {
     15: 'Gunlance', 16: 'Bow', 17: 'Dual Blades', 18: 'Hunting Horn',
     19: 'Insect Glaive', 20: 'Charge Blade'
   };
-  /* the weapon-class order of the guild card's usage arrays: the game's own
-     equipment type enum, 7..20 (the port's weapon_names.cpp reads the
-     classes' files in exactly this order: Lsword, Sword, Hammer, Lance,
-     Light, Heavy, Lsword2, Axe, Lance2, Bow, Wsword, Hammer2, Rod, Gaxe) */
+  /* the weapon-class order of the guild card's usage arrays: the CLASSIC
+     INTERNAL order, not the equipment-type enum — Heavy Bowgun is stored
+     BEFORE Light Bowgun. The verified MHGU editor documents exactly this
+     storage order ("the classic internal one", 4U's 14 + Gen's Prowler),
+     and the guild card then DRAWS them in its own order: GS, LS, SnS, DS,
+     Hammer, HH, Lance, GL, SA, CB, IG, LBG, HBG, Bow */
   var WEAPON_ENUM_ORDER = ['Great Sword', 'Sword and Shield', 'Hammer', 'Lance',
-    'Light Bowgun', 'Heavy Bowgun', 'Long Sword', 'Switch Axe', 'Gunlance',
+    'Heavy Bowgun', 'Light Bowgun', 'Long Sword', 'Switch Axe', 'Gunlance',
     'Bow', 'Dual Blades', 'Hunting Horn', 'Insect Glaive', 'Charge Blade'];
+  /* the order the guild card itself draws the usage bars in */
+  var WEAPON_CARD_ORDER = [0, 6, 1, 10, 2, 11, 3, 8, 7, 13, 12, 5, 4, 9];
 
   /* armor type byte -> armor slot */
   var ARMOR_TYPE = { 1: 'Body', 2: 'Arms', 3: 'Waist', 4: 'Legs', 5: 'Head' };
@@ -216,6 +220,7 @@ var MH4U = (function () {
     caravanPts: 0xE8A0,
     card: {
       hr: 0x12606, name: 0x12608,
+      midTitle: 0x12601, firstTitle: 0x12602, lastTitle: 0x12604,
       caravanLow: 0x12620, guildLow: 0x12622, guildHigh: 0x12624,
       guildQuests: 0x12626, arena: 0x12628, caravanHigh: 0x1262A, gRank: 0x1262C,
       unity: 0x126F4, streetpass: 0x126F8, greeting: 0x126FC,
@@ -223,7 +228,7 @@ var MH4U = (function () {
       playtime: 0x127F8,
       awards: 0x12E3C,         /* 32-byte bitfield */
       monsterLog: 0x12E5C,    /* 83 x 10 (kills, captures, largest, smallest, crowns) */
-      arenaLog: 0x131A4       /* 16 x 20 */
+      arenaLog: 0x131A4      /* 16 x 20, one per arena challenge */
     }
   };
 
@@ -292,6 +297,9 @@ var MH4U = (function () {
       playSeconds: u32(d, c.playtime) || (u32(d, O.playG) + u32(d, O.play4)),
       caravanPts: u32(d, O.caravanPts),
       cardName: utf16(d, c.name, 24),
+      cardMidTitle: d[c.midTitle],
+      cardFirstTitle: u16(d, c.firstTitle),
+      cardLastTitle: u16(d, c.lastTitle),
       cardHr: u16(d, c.hr),
       unity: u32(d, c.unity),
       streetpass: u32(d, c.streetpass),
@@ -308,7 +316,9 @@ var MH4U = (function () {
       gunnerPouch: itemSlots(d, O.gunnerPouch, 8),
       weaponUse: [],         /* [{i, cls, n}] in the game's weapon enum order */
       monsterLog: [],        /* 83 entries, in the game's monster book order */
-      awards: 0,
+      awards: 0,              /* filled below from the 32-byte bitfield */
+      awardBits: [],
+      arenaTried: [],         /* arena challenges with a record, 0..15 */
       palico: null,
       stringers: [],
       reserves: [],
@@ -343,13 +353,14 @@ var MH4U = (function () {
       });
     }
 
-    /* awards bitfield (32 bytes) */
-    var aw = 0;
+    /* awards bitfield (32 bytes): bit n set = award n earned */
+    var aw = 0, awardBits = [];
     for (var a = 0; a < 32; a++) {
       var byte = d[c.awards + a];
-      for (var b = 0; b < 8; b++) if (byte & (1 << b)) aw++;
+      for (var b = 0; b < 8; b++) if (byte & (1 << b)) { aw++; awardBits.push(a * 8 + b); }
     }
     h.awards = aw;
+    h.awardBits = awardBits;
 
     /* palicoes: main + the five first stringers + every ranch reserve */
     h.palico = palicoStruct(d, O.palicoMain);
@@ -360,6 +371,14 @@ var MH4U = (function () {
     for (var r = 0; r < 50; r++) {
       var rv = palicoStruct(d, O.palicoReserves + r * 232);
       if (rv) h.reserves.push(rv);
+    }
+
+    /* arena log: 16 challenges x 20 bytes; a nonzero record means the
+       challenge was attempted (the game keeps the clear time in it) */
+    for (var ar = 0; ar < 16; ar++) {
+      var ao = c.arenaLog + ar * 20, any = false;
+      for (var ab = 0; ab < 20; ab++) if (d[ao + ab]) { any = true; break; }
+      if (any) h.arenaTried.push(ar);
     }
 
     /* registered guild quests: 10 x 304 bytes, current level at +0x129 */

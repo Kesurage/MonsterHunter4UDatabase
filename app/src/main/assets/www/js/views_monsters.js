@@ -258,6 +258,70 @@ Views.monster = function (view, id) {
         '<td class="num">' + r.ko + '</td></tr>';
     }
     h += '</table></div><div class="hint" style="margin-top:8px"><span class="gold">Gold</span> = weakest hitzone, <span style="color:#ff9a5e">orange</span> = second weakest. Values are damage multipliers.</div></div>';
+
+    /* weapon matchup — the damage any weapon in the forge does to this monster,
+       part by part, with the game's own damage maths */
+    var CALC_CLASSES = ['Great Sword', 'Long Sword', 'Sword and Shield', 'Dual Blades', 'Hammer', 'Hunting Horn',
+      'Lance', 'Gunlance', 'Switch Axe', 'Charge Blade', 'Insect Glaive', 'Light Bowgun', 'Heavy Bowgun', 'Bow'];
+    /* display attack / this = true raw (the game's class dividers) */
+    var CALC_DIV = { 'Great Sword': 4.8, 'Long Sword': 3.3, 'Sword and Shield': 1.4, 'Dual Blades': 1.6, 'Hammer': 5.2,
+      'Hunting Horn': 4.2, 'Lance': 2.3, 'Gunlance': 2.3, 'Switch Axe': 3.5, 'Charge Blade': 3.6, 'Insect Glaive': 3.1,
+      'Light Bowgun': 1.3, 'Heavy Bowgun': 1.5, 'Bow': 1.2 };
+    /* sharpness raw / element multipliers, red..purple */
+    var CALC_SHARP = [[0.50, 0.25], [0.75, 0.50], [1.00, 0.75], [1.05, 1.00], [1.20, 1.06], [1.32, 1.13], [1.45, 1.20]];
+    var ELMAP = { 'Fire': 'fire', 'Water': 'water', 'Thunder': 'thu', 'Ice': 'ice', 'Dragon': 'dra' };
+    var calc = MH.state.mcalc || (MH.state.mcalc = {});
+    if (!calc[m.id]) calc[m.id] = { cls: 'Great Sword', wid: null };
+    var cstate = calc[m.id];
+    var classWeapons = DB._vals.weapons.filter(function (w) { return w.type === cstate.cls; });
+    classWeapons.sort(function (a, b) { return b.atk - a.atk || (a.name < b.name ? -1 : 1); });
+    if (cstate.wid === null) cstate.wid = classWeapons.length ? classWeapons[0].id : null;
+    var cw = DB.byId('weapons', cstate.wid) || (classWeapons[0] || null);
+    if (cw) {
+      var gunner = (cw.type === 'Light Bowgun' || cw.type === 'Heavy Bowgun' || cw.type === 'Bow');
+      var topSharp = 2;
+      if (cw.sharp && cw.sharp[1]) {
+        for (var si = 6; si >= 0; si--) if (cw.sharp[1][si] > 0) { topSharp = si; break; }
+      } else if (cw.sharp && cw.sharp[0]) {
+        for (var si2 = 6; si2 >= 0; si2--) if (cw.sharp[0][si2] > 0) { topSharp = si2; break; }
+      }
+      var sMul = CALC_SHARP[topSharp];
+      if (gunner) sMul = [1.0, 1.0];
+      var trueRaw = Math.round(cw.atk / CALC_DIV[cw.type]);
+      var trueEl = (cw.el && ELMAP[cw.el] && cw.elatk) ? Math.round(cw.elatk / 10) : 0;
+      var aff = cw.aff || 0;
+      var affMul = 1 + (aff > 0 ? aff / 100 * 0.25 : 0);
+      var physicalType = (cw.type === 'Hammer' || cw.type === 'Hunting Horn') ? 'imp'
+        : (gunner ? 'shot' : 'cut');
+      h += '<div class="card"><div class="card-title">' + icon('sword') + 'Weapon Matchup</div>' +
+        '<div class="chip-row" id="mm-cls">' + CALC_CLASSES.map(function (c) {
+          return '<span class="chip small' + (c === cstate.cls ? ' active' : '') + '" data-c="' + esc(c) + '">' + c.toUpperCase() + '</span>';
+        }).join('') + '</div>' +
+        '<div class="searchbar" style="margin:8px 0">' + icon('search') + '<select id="mm-wep" style="width:100%;background:#2a2318;color:#e8dcc3;border:1px solid #4a3f2c;padding:8px;border-radius:8px">' +
+        classWeapons.map(function (w) { return '<option value="' + w.id + '"' + (w.id === cstate.wid ? ' selected' : '') + '>' + esc(w.name) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="hint" style="margin-bottom:8px">' + esc(cw.name) + ' \u00B7 true raw ' + trueRaw +
+        (trueEl ? ' \u00B7 ' + esc(cw.el) + ' ' + trueEl : '') +
+        ' \u00B7 ' + ['red', 'orange', 'yellow', 'green', 'blue', 'white', 'purple'][topSharp] + ' sharpness' +
+        (aff ? ' \u00B7 ' + (aff > 0 ? '+' : '') + aff + '% affinity' : '') +
+        ' \u00B7 ' + (gunner ? 'shot damage, approximated for a gunner weapon' : '100% motion (a neutral hit)') + '</div>' +
+        '<div class="tbl-wrap"><table class="tbl"><tr><th>Part</th><th class="num">Raw</th>' + (trueEl ? '<th class="num">Elem</th>' : '') + '<th class="num">Total</th></tr>';
+      var bestTotal = -1;
+      for (var d2 = 0; d2 < m.dmg.length; d2++) {
+        var z = m.dmg[d2];
+        var raw = Math.round(trueRaw * sMul[0] * (z[physicalType] / 100) * 10) / 10;
+        var el = trueEl ? Math.round(trueEl * sMul[1] * (z[ELMAP[cw.el]] / 100) * 10) / 10 : 0;
+        var tot = Math.round((raw + el) * affMul * 10) / 10;
+        if (tot > bestTotal) bestTotal = tot;
+        z._calcTot = tot; z._calcRaw = raw; z._calcEl = el;
+      }
+      for (var d3 = 0; d3 < m.dmg.length; d3++) {
+        var z2 = m.dmg[d3];
+        var cls2 = z2._calcTot === bestTotal ? ' class="hi"' : '';
+        h += '<tr' + cls2 + '><td>' + esc(z2.part) + '</td><td class="num">' + z2._calcRaw + '</td>' +
+          (trueEl ? '<td class="num">' + z2._calcEl + '</td>' : '') + '<td class="num"><b>' + z2._calcTot + '</b></td></tr>';
+      }
+      h += '</table></div><div class="hint" style="margin-top:8px">Damage per neutral hit against every part, using the game\u2019s own maths: true raw (display attack divided by the weapon class\u2019s divider) times the sharpness multiplier times the part\u2019s hitzone, plus element, plus affinity where it helps. <span class="gold">Gold</span> = the softest spot.</div></div>';
+    }
   }
 
   /* statuses */
@@ -345,6 +409,28 @@ Views.monster = function (view, id) {
         wkBodyEl.innerHTML = renderWkBody(idx);
       };
     }
+  }
+
+  /* weapon matchup: class chips + weapon picker recompute the table */
+  var mmCls = document.getElementById('mm-cls');
+  if (mmCls) {
+    mmCls.onclick = function (e) {
+      var t = e.target;
+      if (!t.getAttribute || t.getAttribute('data-c') === null) return;
+      var entry = MH.state.mcalc[m.id];
+      if (entry) { entry.cls = t.getAttribute('data-c'); entry.wid = null; }
+      MH.save();
+      MH.route(false);
+    };
+  }
+  var mmWep = document.getElementById('mm-wep');
+  if (mmWep) {
+    mmWep.onchange = function () {
+      var entry = MH.state.mcalc[m.id];
+      if (entry) entry.wid = parseInt(this.value, 10);
+      MH.save();
+      MH.route(false);
+    };
   }
 
   MH.bindFavButtons(view);

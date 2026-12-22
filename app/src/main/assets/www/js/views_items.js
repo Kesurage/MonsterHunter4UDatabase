@@ -265,11 +265,15 @@ Views.quests = function (view) {
 
     function rankLabel(hub, stars) {
       if (hub === 'Caravan') return stars <= 5 ? 'Low Rank' : 'High Rank';
-      if (hub === 'Guild') return stars <= 3 ? 'Low Rank' : (stars <= 7 ? 'High Rank' : 'G Rank');
+      if (hub === 'Guild') return stars <= 3 ? 'Low Rank (HR1-3)' : (stars <= 7 ? 'High Rank (HR4-7)' : 'G Rank');
       return 'Event';
     }
     function starTitle(hub, stars) {
       var lbl = rankLabel(hub, stars);
+      /* the guild hall's own boards: G-rank tiers are drawn as G★1-3 */
+      if (hub === 'Guild' && stars >= 8) {
+        return 'G\u2605' + (stars - 7) + ' &nbsp;' + lbl;
+      }
       var out = '';
       for (var i = 0; i < stars; i++) out += '\u2605';
       return out + ' &nbsp;' + lbl;
