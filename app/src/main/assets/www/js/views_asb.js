@@ -34,7 +34,7 @@ Views.asb = function (view, params) {
   all([DB.armor(), DB.load('decorations'), DB.skills(), DB.load('components')]).then(function () {
     var st = MH.state.asbSearch || (MH.state.asbSearch = {
       s1: '', s2: '', ht: 'Both', gate: 'any', wslots: 0, legal: true,
-      talSkill: '', talPts: 0, talSlots: 0
+      gender: 'Both', talSkill: '', talPts: 0, talSlots: 0
     });
     var trees = DB._vals.skills;
 
@@ -58,7 +58,13 @@ Views.asb = function (view, params) {
       '<span class="chip small' + (st.ht === 'Both' ? ' active' : '') + '" data-v="Both">BOTH</span>' +
       '<span class="chip small' + (st.ht === 'Blade' ? ' active' : '') + '" data-v="Blade">BLADEMASTER</span>' +
       '<span class="chip small' + (st.ht === 'Gunner' ? ' active' : '') + '" data-v="Gunner">GUNNER</span></div>';
-    h += '<div class="kv" style="margin-bottom:6px"><div class="k">Progress</div></div><div class="chip-row" id="as-gate">' +
+    h += '<div class="kv" style="margin-bottom:6px"><div class="k">Hunter gender</div></div><div class="chip-row" id="as-gen">' +
+      '<span class="chip small' + (st.gender === 'Both' ? ' active' : '') + '" data-v="Both">UNISEX ONLY</span>' +
+      '<span class="chip small' + (st.gender === 'Male' ? ' active' : '') + '" data-v="Male">MALE HUNTER</span>' +
+      '<span class="chip small' + (st.gender === 'Female' ? ' active' : '') + '" data-v="Female">FEMALE HUNTER</span></div>' +
+      '<div class="hint" style="margin-top:5px">The game makes gendered armor for both sides — a male hunter can never wear Female-only pieces and vice versa. Pick your hunter\'s gender so those sets are included.</div>' +
+    '</div><div class="card"><div class="card-title">' + icon('shield') + 'Search Scope</div>' +
+      '<div class="kv" style="margin-bottom:6px"><div class="k">Progress</div></div><div class="chip-row" id="as-gate">' +
       '<span class="chip small' + (st.gate === 'any' ? ' active' : '') + '" data-v="any">EVERYTHING</span>' +
       '<span class="chip small' + (st.gate === 'hr' ? ' active' : '') + '" data-v="hr">UP TO HIGH RANK</span>' +
       '<span class="chip small' + (st.gate === 'g' ? ' active' : '') + '" data-v="g">G-RANK</span></div>';
@@ -93,6 +99,7 @@ Views.asb = function (view, params) {
       };
     }
     chipRow('as-ht', 'ht');
+    chipRow('as-gen', 'gender');
     chipRow('as-gate', 'gate');
     chipRow('as-ws', 'wslots', true);
     document.getElementById('as-legal').onclick = function () {
@@ -204,7 +211,8 @@ function asbSearchSolve(st) {
     var a = armor[i];
     if (a.ht !== 'Both' && a.ht !== null && st.ht !== 'Both' && a.ht !== st.ht) continue;
     if (a.rar < gateMin || a.rar > gateMax) continue;
-    if (a.gender && a.gender !== 'Both') continue;   /* keep unisex only */
+    /* gender: the hunter's own gender wears unisex + that side's gear */
+    if (a.gender && a.gender !== 'Both' && a.gender !== st.gender) continue;
     cands[a.slot].push(a);
   }
 
@@ -216,11 +224,11 @@ function asbSearchSolve(st) {
     out.sort(function (x, y) {
       return skillPts(y, skill) - skillPts(x, skill) || y.def - x.def || (y.slots || 0) - (x.slots || 0);
     });
-    return out.slice(0, 14);
+    return out.slice(0, 30);
   }
   function bySlots(list) {
     var out = list.slice(0).sort(function (x, y) { return (y.slots || 0) - (x.slots || 0) || y.def - x.def; });
-    return out.slice(0, 4);
+    return out.slice(0, 8);
   }
   function skillPts(p, skill) {
     for (var s = 0; s < p.skills.length; s++) if (p.skills[s].tree === skill) return p.skills[s].pts;

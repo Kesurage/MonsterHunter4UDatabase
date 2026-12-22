@@ -103,7 +103,7 @@ Views.palicoes = function (view) {
 
   /* live roster shortcut */
   h += '<div class="card"><div class="card-title">' + icon('book') + 'Your Ranch</div>' +
-    '<div class="hint">The Save Status reads your actual save and lists every palico you own \u2014 main, stringers and reserves \u2014 with fortes, enthusiasm, experience and current status. Open it from the Home menu: <span class="inline-link" data-goto="#/saves">Save Status</span>.</div></div>';
+    '<div class="hint">The game\'s ranch holds one main palico, five first stringers and up to fifty reserves; this page is the forte reference for all of them.</div></div>';
 
   view.innerHTML = h;
 

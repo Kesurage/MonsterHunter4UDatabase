@@ -5,6 +5,8 @@
 
 MH.state = {
   fav: store.get('fav', { m: [], w: [], a: [], i: [] }),
+  searchRecents: store.get('searchRecents', []),
+  treeFolds: store.get('treeFolds', {}),
   asb: store.get('asb', null),
   asbSets: store.get('asbSets', []),
   kinsect: store.get('kinsect', { feeds: [] }),
@@ -14,6 +16,8 @@ MH.state = {
 };
 MH.save = function () {
   store.set('fav', MH.state.fav);
+  store.set('searchRecents', MH.state.searchRecents);
+  store.set('treeFolds', MH.state.treeFolds);
   store.set('asb', MH.state.asb);
   store.set('asbSets', MH.state.asbSets);
   store.set('kinsect', MH.state.kinsect);
@@ -149,42 +153,119 @@ function openSearch() {
   ov.classList.remove('hidden');
   document.body.classList.add('scroll-lock');
   input.value = '';
-  res.innerHTML = '<div class="hint" style="padding:20px;text-align:center">Type to search monsters, weapons, armor, items, quests, skills and locations.</div>';
+  var scope = 'all';   /* which type chip is on: 'all' or m/w/a/i/d/s/q/l */
+  renderHint();
   setTimeout(function () { input.focus(); }, 30);
+
+  function types() {
+    return [
+      ['m', 'Monsters'], ['w', 'Weapons'], ['a', 'Armor'], ['i', 'Items'],
+      ['d', 'Decorations'], ['s', 'Skills'], ['q', 'Quests'], ['l', 'Locations']
+    ];
+  }
+  function renderHint() {
+    res.innerHTML = '<div class="hint" style="padding:20px;text-align:center">Type to search everything: ' +
+      types().map(function (tp) { return tp[1]; }).join(', ') + '.</div>' +
+      (recents().length ? recentsHTML() : '');
+  }
+  function recents() { return (MH.state.searchRecents || []); }
+  function recentsHTML() {
+    var h = '<div class="search-group"><div class="sg-h">RECENT</div><ul class="row-list">';
+    var r = recents();
+    for (var i = 0; i < r.length; i++) {
+      h += '<li class="row" data-sq="' + esc(r[i]) + '"><div class="r-main"><div class="r-name">' + esc(r[i]) +
+        '</div><div class="r-sub">search again</div></div><span class="r-arrow">\u25B6</span></li>';
+    }
+    return h + '</ul></div>';
+  }
+
   var handler = function () {
     var q = input.value.trim().toLowerCase();
-    if (q.length < 2) {
-      res.innerHTML = '<div class="hint" style="padding:20px;text-align:center">Keep typing…</div>';
-      return;
-    }
+    if (q.length < 2) { renderHint(); return; }
     DB.load('search').then(function (index) {
       var groups = { m: [], w: [], a: [], i: [], d: [], s: [], q: [], l: [] };
       var names = { m: 'Monsters', w: 'Weapons', a: 'Armor', i: 'Items', d: 'Decorations', s: 'Skills', q: 'Quests', l: 'Locations' };
-      var limit = { m: 8, w: 10, a: 8, i: 12, d: 5, s: 6, q: 6, l: 4 };
+      var limit = { m: 10, w: 14, a: 14, i: 16, d: 8, s: 8, q: 8, l: 6 };
       for (var i = 0; i < index.length; i++) {
         var e = index[i];
-        if (e.n.toLowerCase().indexOf(q) === -1) continue;
-        if (groups[e.t].length >= limit[e.t]) continue;
-        groups[e.t].push(e);
+        if (scope !== 'all' && e.t !== scope) continue;
+        var hay = e.f || e.n.toLowerCase();
+        var at = hay.indexOf(q);
+        if (at === -1) continue;
+        /* rank: name starts with the query (0), word starts with it (1),
+           substring deeper in the name (2) */
+        var rank = at === 0 ? 0 : (hay.charAt(at - 1) === ' ' ? 1 : 2);
+        if (groups[e.t].length < limit[e.t] + 8) {
+          groups[e.t].push({ e: e, rank: rank });
+        } else if (rank < 2) {
+          /* a prefix match always outranks a deep substring: replace it */
+          for (var k2 = groups[e.t].length - 1; k2 >= 0; k2--) {
+            if (groups[e.t][k2].rank === 2) { groups[e.t][k2] = { e: e, rank: rank }; break; }
+          }
+        }
       }
       var h = '';
+      var counts = {};
       var any = false;
       for (var k in groups) {
         if (!groups[k].length) continue;
+        groups[k].sort(function (x, y) { return x.rank - y.rank || (x.e.n < y.e.n ? -1 : x.e.n > y.e.n ? 1 : 0); });
+        counts[k] = groups[k].length;
+        if (scope !== 'all' && scope === k) { /* scoped: show them all */ }
         any = true;
-        h += '<div class="search-group"><div class="sg-h">' + names[k] + '</div><ul class="row-list">';
-        for (var j = 0; j < groups[k].length; j++) {
-          var r = groups[k][j];
+        h += '<div class="search-group"><div class="sg-h">' + names[k] +
+          ' <span class="muted small">' + groups[k].length + '</span></div><ul class="row-list">';
+        var show = scope === k ? groups[k].slice(0, 40) : groups[k].slice(0, limit[k]);
+        for (var j = 0; j < show.length; j++) {
+          var r = show[j].e;
           var go = { m: '#/monster/', w: '#/weapon/', a: '#/armor-piece/', i: '#/item/', d: '#/item/', s: '#/skill/', q: '#/quest/', l: '#/location/' }[r.t] + r.id;
           h += '<li class="row" data-go="' + go + '"><div class="r-main"><div class="r-name">' + esc(r.n) + '</div>' +
             '<div class="r-sub">' + esc(r.s || '') + '</div></div><span class="r-arrow">\u25B6</span></li>';
         }
         h += '</ul></div>';
       }
-      res.innerHTML = any ? h : '<div class="hint" style="padding:20px;text-align:center">No results for “' + esc(input.value) + '”.</div>';
+      /* the type chips: filter to one group; counts show how many matched
+         there even when the all-view cuts them */
+      h = '<div class="chip-row" id="sq-chips"><span class="chip small' + (scope === 'all' ? ' active' : '') + '" data-sc="all">ALL</span>' +
+        types().map(function (tp) {
+          var n = counts[tp[0]] ? counts[tp[0]] : (scope === 'all' ? '' : 0);
+          return '<span class="chip small' + (scope === tp[0] ? ' active' : '') + '" data-sc="' + tp[0] + '">' + tp[1].toUpperCase() + (n !== '' && n !== undefined ? ' <b>' + n + '</b>' : '') + '</span>';
+        }).join('') + '</div>' + h;
+      res.innerHTML = any ? h : '<div class="hint" style="padding:20px;text-align:center">No results for \u201C' + esc(input.value) + '\u201D' +
+        (scope !== 'all' ? ' in ' + names[scope] : '') + '.</div>';
     });
   };
   input.oninput = debounce(handler, 110);
+  res.onclick = function (e) {
+    var t = e.target;
+    while (t && t !== res && !(t.getAttribute && (t.getAttribute('data-sc') || t.getAttribute('data-sq')))) t = t.parentNode;
+    if (!t || !t.getAttribute) return;
+    var sc = t.getAttribute('data-sc');
+    if (sc !== null && sc !== undefined) {
+      scope = sc;
+      handler();
+      return;
+    }
+    var sq = t.getAttribute('data-sq');
+    if (sq) {
+      input.value = sq;
+      handler();
+    }
+  };
+  /* remember what was opened from a result (the delegated data-go handler
+     fires too; we just add the query to recents when a result is tapped) */
+  res.addEventListener('click', function (e) {
+    var t = e.target;
+    while (t && t !== res && !(t.getAttribute && t.getAttribute('data-go'))) t = t.parentNode;
+    if (t && t.getAttribute && t.getAttribute('data-go') && input.value.trim().length >= 2) {
+      var q = input.value.trim();
+      var rc = MH.state.searchRecents = MH.state.searchRecents || [];
+      var ix = rc.indexOf(q);
+      if (ix !== -1) rc.splice(ix, 1);
+      rc.unshift(q);
+      if (rc.length > 5) rc.length = 5;
+    }
+  });
 }
 function closeSearch() {
   document.getElementById('search-ov').classList.add('hidden');
@@ -222,13 +303,12 @@ var ROUTES = [
   [/^#\/favorites$/, function (v) { Views.favorites(v); }, 'FAVORITES', true],
   [/^#\/settings$/, function (v) { Views.settings(v); }, 'SETTINGS', true],
   [/^#\/challenge$/, function (v) { Views.challenge(v); }, 'CHALLENGE BOARD', true],
-  [/^#\/saves$/, function (v) { Views.saves(v); }, 'SAVE STATUS', true],
   [/^#\/palicoes$/, function (v) { Views.palicoes(v); }, 'PALICOES', true],
   [/^#\/more$/, function (v) { Views.more(v); }, 'MORE', true]
 ];
 
 /* bottom-bar highlight: every sub-view points at the tab that owns it */
-var NAV_KEYS = { '': 'home', monsters: 'monsters', monster: 'monsters', weapons: 'weapons', weapon: 'weapons', glaive: 'weapons', armor: 'armor', 'armor-piece': 'armor', asb: 'armor', quests: 'quests', quest: 'quests', arena: 'quests', items: 'items', item: 'items', combining: 'items', challenge: 'home', saves: 'home', locations: 'home', location: 'home', skills: 'home', skill: 'home', kitchen: 'home', palicoes: 'home', horns: 'home', wyporium: 'home', veggie: 'home', more: 'more', favorites: 'more', settings: 'more' };
+var NAV_KEYS = { '': 'home', monsters: 'monsters', monster: 'monsters', weapons: 'weapons', weapon: 'weapons', glaive: 'weapons', armor: 'armor', 'armor-piece': 'armor', asb: 'armor', quests: 'quests', quest: 'quests', arena: 'quests', items: 'items', item: 'items', combining: 'items', challenge: 'home', locations: 'home', location: 'home', skills: 'home', skill: 'home', kitchen: 'home', palicoes: 'home', horns: 'home', wyporium: 'home', veggie: 'home', more: 'more', favorites: 'more', settings: 'more' };
 
 MH.route = function (isBack) {
   var hash = location.hash || '#/';

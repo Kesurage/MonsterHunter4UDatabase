@@ -1,4 +1,15 @@
 # Changelog
+# Changelog
+
+## Update 7 (MH4U Database 3.0)
+
+- **Removed: Save Status.** The real-save reader was more wrong than right for the community's saves, and it is gone — route, home tile, every panel, and the Android storage bridge. The app is a pure database again.
+- **Fixed: the Armor Builder hid more than half the game's armor.** Two causes, both fixed: the solver silently dropped all 546 gendered pieces (a male hunter wears Male + unisex, a female hunter Female + unisex — there is now a Hunter gender field, defaulting to unisex like before), and each skill search only kept 14 candidates per slot (now 30, and slot-fillers 8).
+- **Fixed: "Final forms only" hid two-thirds of the weapons.** The final-form flag was a broken import: only 170 weapons carried it (zero Insect Glaives) when 615 are true end-of-line forge leaves. The flag now marks exactly those 615, verified per class.
+- **Fixed: the forge tree lost its place.** Folding a branch and coming back from a weapon page reset every fold — rows shifted under your finger and the next tap landed on a different weapon ("went back / chose a different path"). Fold state now persists per class, and returning to a tree scrolls back to and highlights the weapon you came from.
+- **Fixed: search had zero items in it.** The search index only imported items whose type was literally "Item" — but the real types are Ore, Tool, Flesh, Bug, Fish, Coin/Ticket… so 1,624 items were never searchable at all. All of them are indexed now (search "potion" finally works), results are ranked (name-starts-with first), each group shows its count, and tapping a type chip scopes the search to that section. Recent searches persist.
+- **Data verified against the references.** Monster list: 106/106 exact with Kiranico. Weapons: every class count matches Kiranico exactly (Great Sword 202, Long Sword 181, SnS 204, DB 187, Hammer 200, HH 150, Lance 174, GL 180, SA 156, CB 100, IG 134, LBG 161, HBG 131, Bow 164; their 17 extra names are dummy rows and JP-name entries our data carries properly). Armor: 3,001 pieces match by name; the 86 "extra" pieces are real JP-region collab gear (Zodiark, Legend J, Crows, Strongest) Kiranico's English list doesn't show. Nothing was missing — the gaps were exposure bugs, now fixed.
+
 
 ## Update 6 (MH4U Database 2.0)
 

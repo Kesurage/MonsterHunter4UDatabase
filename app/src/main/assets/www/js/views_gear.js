@@ -66,6 +66,13 @@ Views.weaponTree = function (view, cls) {
     roots.sort(forgeOrder);
     for (var kp in kids) if (kids[kp].length > 1) kids[kp].sort(forgeOrder);
 
+    /* fold state persists per class, and the tree remembers which weapon
+       you last visited so coming back can scroll to it */
+    var folds = MH.state.treeFolds = MH.state.treeFolds || {};
+    var fk = 'tree:' + cls;
+    if (!folds[fk]) folds[fk] = {};
+    var lastVisited = MH.state.treeVisit && MH.state.treeVisit.cls === cls ? MH.state.treeVisit.id : null;
+
     function node(w) {
       var children = kids[w.id] || [];
       var leaf = children.length === 0;
@@ -73,8 +80,10 @@ Views.weaponTree = function (view, cls) {
       var sub = [];
       if (w.el) sub.push(w.el + ' ' + (w.elatk || ''));
       if (w.aff) sub.push((w.aff > 0 ? '+' : '') + w.aff + '%');
-      /* starts open: the whole tree is expanded by default */
-      el.className = 'tree-node' + (leaf ? ' tree-leaf' : ' open');
+      /* starts open: the whole tree is expanded by default, except the
+         branches the hunter folded themselves (kept across re-renders) */
+      var open = leaf ? false : !folds[fk][w.id];
+      el.className = 'tree-node' + (leaf ? ' tree-leaf' : (open ? ' open' : ''));
       el.innerHTML = '<div class="tree-row" data-go="#/weapon/' + w.id + '">' +
         '<span class="tree-caret">' + (leaf ? '' : icon('right')) + '</span>' +
         slotImg(weaponIcon(w), '', 'sword').replace('class="slot-ic"', 'class="slot-ic t-slot"') +
@@ -88,10 +97,13 @@ Views.weaponTree = function (view, cls) {
         for (var c = 0; c < children.length; c++) kk.appendChild(node(children[c]));
         el.appendChild(kk);
         /* the caret folds its branch instantly (CSS handles show/hide);
-           tapping the row itself navigates via its data-go */
-        el.firstChild.firstChild.onclick = function (e) {
+           tapping the row itself navigates via its data-go. The fold is
+           remembered per class so re-renders never reset the tree. */
+        var caret = el.querySelector('.tree-caret');
+        caret.onclick = function (e) {
           e.stopPropagation();
           el.classList.toggle('open');
+          folds[fk][w.id] = el.classList.contains('open') ? 0 : 1;
         };
       }
       return el;
@@ -119,6 +131,29 @@ Views.weaponTree = function (view, cls) {
 
     var tree = document.getElementById('w-tree');
     for (var r = 0; r < roots.length; r++) tree.appendChild(node(roots[r]));
+
+    /* remember which row leaves the tree, and on the next visit scroll the
+       tree back to it (and flash it) so the walk down the forge continues
+       exactly where it left off */
+    tree.addEventListener('click', function (e) {
+      var t = e.target;
+      while (t && t !== tree && !(t.getAttribute && t.getAttribute('data-go'))) t = t.parentNode;
+      var go = t && t.getAttribute && t.getAttribute('data-go');
+      if (go && go.indexOf('#/weapon/') === 0) {
+        MH.state.treeVisit = { cls: cls, id: parseInt(go.split('/')[2], 10) };
+      }
+    });
+    if (lastVisited) {
+      var rows = tree.querySelectorAll('.tree-row');
+      for (var rv = 0; rv < rows.length; rv++) {
+        if (parseInt(rows[rv].getAttribute('data-go').split('/')[2], 10) === lastVisited) {
+          rows[rv].scrollIntoView({ block: 'center' });
+          rows[rv].style.background = 'rgba(176,58,44,.25)';
+          setTimeout(function () { rows[rv].style.background = ''; }, 1200);
+          break;
+        }
+      }
+    }
 
     /* view mode toggle */
     var treeWrap = document.getElementById('w-tree-wrap');
