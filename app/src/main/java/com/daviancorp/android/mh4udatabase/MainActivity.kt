@@ -299,19 +299,25 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             /* a shallow, bounded scan: any top-level folder (and one level in)
-             * that holds a save directly or in its "MH4U save" subfolder */
-            for (s in storages()) {
+             * that holds a save directly or in its "MH4U save" subfolder.
+             * Hard wall-clock deadline — big storages must never stall the
+             * first run for minutes behind a spinner. */
+            val deadline = android.os.SystemClock.elapsedRealtime() + 6000
+            directRootsOuter@ for (s in storages()) {
                 val top = try { s.listFiles()?.filter { it.isDirectory } ?: continue } catch (_: Exception) { continue }
                 var checked = 0
                 for (d in top) {
-                    if (checked++ > 300) break
-                    if (d.name in SCAN_SKIP) continue
+                    if (checked++ > 120) break
+                    if (android.os.SystemClock.elapsedRealtime() > deadline) break@directRootsOuter
+                    if (d.name in SCAN_SKIP || d.name.startsWith(".")) continue
                     try {
                         resolveCandidate(d)?.let { arr.put(it.absolutePath) }
+                        if (android.os.SystemClock.elapsedRealtime() > deadline) break@directRootsOuter
                         val inner = d.listFiles()?.filter { it.isDirectory } ?: continue
                         var innerChecked = 0
                         for (e in inner) {
-                            if (innerChecked++ > 60) break
+                            if (innerChecked++ > 25) break
+                            if (e.name.startsWith(".")) continue
                             resolveCandidate(e)?.let { arr.put(it.absolutePath) }
                         }
                     } catch (_: Exception) {}
@@ -629,6 +635,14 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         webView.onResume()
         super.onResume()
+        // Returning from the All-files-access screen (or the SAF picker):
+        // let the web layer re-check on its own instead of waiting for a
+        // manual re-check tap.
+        try {
+            webView.evaluateJavascript(
+                "if(window.MHSave&&MHSave._onResume)MHSave._onResume()", null
+            )
+        } catch (_: Exception) {}
     }
 
     override fun onDestroy() {

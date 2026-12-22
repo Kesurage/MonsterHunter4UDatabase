@@ -17,6 +17,22 @@ var MHSave = {
 
 MHSave._onPick = function (ok) { MHSave._pending && MHSave._pending(ok); };
 
+/* called by the app shell whenever the activity resumes (the Android
+   side pokes this after you come back from the All-files-access screen):
+   if access was granted while away and we had no root yet, look again
+   right away instead of waiting for a manual re-check */
+MHSave._onResume = function () {
+  if (MHSave.native() !== 'android') return;
+  if (MHSave.mode.type !== 'none') return;
+  var m = null;
+  try { m = JSON.parse(MHNative.getSaveMode()); } catch (e) { return; }
+  MHSave.mode.granted = !!m.granted;
+  if (m && m.mode !== 'none') { MH.go('#/saves'); MH.route(false); return; }
+  if (MHSave.mode.granted) {
+    try { MHNative.rescanAsync(); } catch (e) {}
+  }
+};
+
 MHSave.native = function () {
   if (window.MHNative && MHNative.listFiles) return 'android';
   if (window.mh4uPC && mh4uPC.listFiles) return 'pc';
@@ -125,6 +141,26 @@ MHSave._b64 = function (s) {
   for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   return u8;
 };
+
+/* everything the Save Status panels read: the save enum maps plus the
+   database blocks the section draws its rows from (quests, items,
+   monsters, arena). Views elsewhere load these lazily — this section
+   must not assume another section was opened first. */
+MHSave.loadAll = function () {
+  return MHSave.loadMaps().then(function () {
+    return DB.ensure(['quests', 'items', 'monsters', 'arena']);
+  });
+};
+
+/* the view never spins forever: any load or render failure shows a card */
+function renderError(view, e) {
+  view.innerHTML = '<div class="card"><div class="card-title">' + icon('book') + 'Save Status</div>' +
+    '<div class="hint">Something went wrong while reading the save folder.</div>' +
+    '<div class="hint" style="color:#c9a35b">' + esc(String(e && e.message ? e.message : e)) + '</div>' +
+    '<button class="btn ghost" id="sv-retry" style="margin-top:10px">' + icon('up') + ' TRY AGAIN</button></div>';
+  var b = view.querySelector('#sv-retry') || document.getElementById('sv-retry');
+  if (b) b.onclick = function () { MH.go('#/saves'); MH.route(false); };
+}
 
 /* save enum -> database translation (community item / equipment tables) */
 MHSave.loadMaps = function () {
@@ -308,7 +344,7 @@ Views.saves = function (view) {
       MHSave._bindPick(view);
       return;
     }
-    MHSave.loadMaps().then(function () { render(); });
+    MHSave.loadAll().then(render).catch(function (e) { renderError(view, e); });
     });
   });
 
@@ -386,10 +422,12 @@ Views.saves = function (view) {
     h += '</div>';
 
     var dec = parseSlot(dir, st.slot);
+    var boxHu = null;
     if (!dec) {
       h += '<div class="card"><div class="hint">Hunter slot ' + st.slot + ' is empty or unreadable — it may be an unused save slot, or not a decrypted MH4U save (raw .sav cartridge dumps are encrypted with console keys and cannot be read).</div></div>';
     } else {
       var hu = MH4U.parseUser(dec.data);
+      boxHu = hu;
       var quests = DB._vals.quests;
       var arena = DB._vals.arena || [];  /* arena.json: 16 fixed + challenge quests */
       var tier = hunterTier(hu);
@@ -705,7 +743,7 @@ Views.saves = function (view) {
         if (MHSave.mode.type === 'none') { view.innerHTML = noRootCard(); MHSave._bindNone(view); return; }
         MHSave.refresh(function () {
           if (!MHSave.dataDirs.length) { view.innerHTML = noRootCard(); MHSave._bindNone(view); return; }
-          MHSave.loadMaps().then(function () { render(); });
+          MHSave.loadAll().then(render).catch(function (e) { renderError(view, e); });
         });
       });
     };
@@ -737,33 +775,46 @@ Views.saves = function (view) {
       if (det) det.style.display = det.style.display === 'none' ? 'block' : 'none';
     };
 
-    /* item box search */
+    /* item box search: the box fills in capped pages — a full endgame
+       box is 700+ rows and phones choke building all of them at once */
     var q = document.getElementById('sv-item-q');
-    if (q && dec) {
-      var hu2 = MH4U.parseUser(dec.data);
+    if (q && dec && boxHu) {
       var listEl = document.getElementById('sv-items');
-      var drawItems = function (term) {
+      var BOX_CAP = 120;
+      var boxAll = boxHu.itemBox;   /* the game's own slot order, already parsed */
+      var drawItems = function (term, cap) {
         var out = '';
         var shown = 0;
-        var sorted = hu2.itemBox;   /* the game's own slot order */
-        for (var i = 0; i < sorted.length; i++) {
-          var e = MHSave.itemName(sorted[i].id);
+        var matches = 0;
+        for (var i = 0; i < boxAll.length; i++) {
+          var e = MHSave.itemName(boxAll[i].id);
           if (!e) continue;
-          var it = e.dbId ? DB.byId('items', e.dbId) : null;
           if (term && e.name.toLowerCase().indexOf(term) === -1) continue;
-          shown++;
+          matches++;
+          if (shown >= cap) continue;
+          var it = e.dbId ? DB.byId('items', e.dbId) : null;
           if (it) {
-            out += Views._itemRow(it).replace('<div class="r-side small">R' + it.rar + '</div>', '<div class="r-side">&times;' + sorted[i].n + '</div>');
+            out += Views._itemRow(it).replace('<div class="r-side small">R' + it.rar + '</div>', '<div class="r-side">&times;' + boxAll[i].n + '</div>');
           } else {
             out += '<li class="row"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_items/Jewel-Unknown.png"></div>' +
-              '<div class="r-main"><div class="r-name">' + esc(e.name) + '</div></div><div class="r-side">&times;' + sorted[i].n + '</div></li>';
+              '<div class="r-main"><div class="r-name">' + esc(e.name) + '</div></div><div class="r-side">&times;' + boxAll[i].n + '</div></li>';
           }
+          shown++;
         }
         listEl.innerHTML = out || '<div class="hint">Nothing in the box matches.</div>';
+        if (matches > cap) {
+          var more = document.createElement('li');
+          more.className = 'row';
+          more.innerHTML = '<div class="r-main" style="width:100%;text-align:center"><span class="chip small" id="sv-box-more" style="cursor:pointer">SHOW ' +
+            (cap >= 600 ? 'ALL ' + matches : (Math.min(matches, cap + 240) - cap) + ' MORE OF ' + matches) + '</span></div>';
+          listEl.appendChild(more);
+          var mb = listEl.querySelector('#sv-box-more');
+          if (mb) mb.onclick = function () { drawItems(term, Math.min(cap + 240, matches)); };
+        }
         MH.bindFavButtons(listEl);
       };
-      q.oninput = debounce(function () { drawItems(this.value.trim().toLowerCase()); }, 110);
-      drawItems('');
+      q.oninput = debounce(function () { drawItems(this.value.trim().toLowerCase(), BOX_CAP); }, 110);
+      drawItems('', BOX_CAP);
     }
   }
 };

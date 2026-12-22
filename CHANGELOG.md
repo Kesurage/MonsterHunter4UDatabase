@@ -1,5 +1,14 @@
 # Changelog
 
+## Update 4 (MH4U Database 2.0)
+
+- **Fixed: Save Status could hang on "Loading\u2026" forever.** If you opened Save Status before visiting any other section \u2014 which is exactly what you do on a first run \u2014 the render reached for quest and item data that had not been loaded yet, the render failed, and the spinner never went away. The Save Status now loads everything it needs itself and always shows a real card \u2014 never an eternal spinner, even if something does fail.
+- **Fixed: file access now notices you granted it.** After you allow All-files access in the system screen and come back to the app, it re-checks immediately on its own instead of waiting for a manual Re-check.
+- **Fixed: the first folder scan can no longer crawl for minutes.** Looking for save folders on big storages is now bounded by a hard time limit and tighter folder caps, so the app either finds your save quickly or tells you it found nothing \u2014 instead of spinning.
+- **The item box now fills in pages.** A full endgame box is 700+ rows; building them all at once made every refresh slow on phones. The box shows the first 120 with a Show more chip, and search still filters the whole box instantly.
+- All of this is verified by a real end-to-end test that runs the actual app in a browser against a synthetic 4u-native port folder with an encrypted save: full render in about a tenth of a second, search, show-more, slot switching, re-read and the 5-second live watcher all pass with zero errors. The quality gate now includes the cold-start regression test that would have caught the original bug.
+
+
 ## Update 3 (MH4U Database 2.0)
 
 - **Save Status is now built on the reference editors' own save knowledge.** The complete parsing of the working community editors (jvrs-0/MH4U-Save-Editor and mh4edit, both MIT) was ported into the app's reader \u2014 read-only, nothing that can touch the save. Every hunter field, the item box, the pouches, the equipment box and the guild quests now match what those editors see, byte for byte.
