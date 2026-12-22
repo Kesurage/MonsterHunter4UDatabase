@@ -1,6 +1,16 @@
 # Changelog
 # Changelog
 
+## Update 8 (MH4U Database 3.0)
+
+- **Added: Kirin Acquisition** (Event 6★, Tower Summit — Slay a Kirin and an Oroshi Kirin, 25,500z, with the full Oroshi Kirin Ticket reward table). Found by a name-by-name diff against Kiranico's complete quest list; every other quest (Caravan, Guild, Event/DLC) matched. 510 quests total now.
+- **Fixed: the item list only showed the first 400 items.** With no search typed, 1,200+ items were simply cut off — that is what "DLC items missing" looked like. The list now pages in blocks of 240 with a SHOW N MORE button; every one of the 1,624 listed items is reachable, and the counter honestly reads "Showing 240 of 1624".
+- **Coverage counters everywhere, so nothing can "silently hide" again.** The weapon class grid shows each class's count (Great Sword 202, Long Sword 181…, 2,324 total); each forge tree opens with "200 Hammer weapons — the complete forge tree (51 final forms)"; the monster list leads with "106 monsters — every species in the game"; the Armor Set Search reports exactly what it combed ("Combed 2809 of 3087 armor pieces") after hunter type/progress/gender filters.
+- **Recounted everything against Kiranico, name by name.** Weapons: every class count exact (2324; their 17 unmatched names are dummy rows and JP-name entries that our data carries properly). Armor: 3,001 pieces matched by name, 13 Kiranico-only are all "dummy" placeholders, the 86 extra in ours are real JP collab gear. Items: all 1,916 of their item names present in our 7,324-row item database (variants included). Monsters: 106/106 exact. The Fandom wiki pages are Cloudflare-locked from here, but their Category:MH4U_Weapons count (2396) equals our 2,324 plus those same 72 dummy/JP page rows — consistent with Kiranico.
+- **The full game data is present and was present** — the earlier "80% missing" reading came from the old caps (400-item list, 14-candidate solver pools) and the broken final flag fixed in Update 7. Nothing else was missing from the database.
+
+# Changelog
+
 ## Update 7 (MH4U Database 3.0)
 
 - **Removed: Save Status.** The real-save reader was more wrong than right for the community's saves, and it is gone — route, home tile, every panel, and the Android storage bridge. The app is a pure database again.

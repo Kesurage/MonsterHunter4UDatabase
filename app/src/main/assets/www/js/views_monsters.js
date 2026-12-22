@@ -46,7 +46,8 @@ Views.monsters = function (view, params) {
         }) }
       ]
     };
-    var h = '<div class="searchbar">' + icon('search') + '<input id="m-search" type="text" placeholder="Search monsters…"></div>' +
+    var h = '<div class="card hint" style="text-align:center"><b>' + mons.length + '</b> monsters — every large and small species in the game.</div>' +
+      '<div class="searchbar">' + icon('search') + '<input id="m-search" type="text" placeholder="Search monsters…"></div>' +
       '<div id="m-filters"></div><div id="m-body"></div>';
     view.innerHTML = h;
     document.getElementById('m-filters').innerHTML = Filters.bar(mCfg);

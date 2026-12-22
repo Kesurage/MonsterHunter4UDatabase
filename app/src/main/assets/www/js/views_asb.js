@@ -120,11 +120,23 @@ Views.asb = function (view, params) {
       var res = asbSearchSolve(st);
       var ms = Date.now() - t0;
       var out = document.getElementById('as-out');
+      /* pool line: which slice of the armory the solver actually combed */
+      var pool = 0;
+      var armor = DB._vals.armor || [];
+      var gateMax = st.gate === 'hr' ? 6 : 10, gateMin = st.gate === 'g' ? 7 : 1;
+      for (var pi = 0; pi < armor.length; pi++) {
+        var pa = armor[pi];
+        if (pa.ht !== 'Both' && pa.ht !== null && st.ht !== 'Both' && pa.ht !== st.ht) continue;
+        if (pa.rar < gateMin || pa.rar > gateMax) continue;
+        if (pa.gender && pa.gender !== 'Both' && pa.gender !== st.gender) continue;
+        pool++;
+      }
+      var poolLine = '<div class="card hint" style="text-align:center">Combed <b>' + pool + '</b> of ' + armor.length + ' armor pieces (hunter type, progress and gender applied).</div>';
       if (!res.length) {
-        out.innerHTML = '<div class="card"><div class="hint">No set reaches those skills with these options in ' + ms + ' ms. Loosen the progress gate or the talisman, or try a different skill pair.</div></div>';
+        out.innerHTML = poolLine + '<div class="card"><div class="hint">No set reaches those skills with these options in ' + ms + ' ms. Loosen the progress gate or the talisman, or try a different skill pair.</div></div>';
         return;
       }
-      var h2 = '<div class="section-h">' + icon('trophy') + res.length + ' Sets Found (' + ms + ' ms)<span class="section-h-line"></span></div>';
+      var h2 = poolLine + '<div class="section-h">' + icon('trophy') + res.length + ' Sets Found (' + ms + ' ms)<span class="section-h-line"></span></div>';
       for (var i = 0; i < res.length; i++) h2 += asbResultHTML(res[i], i, st);
       out.innerHTML = h2;
       var saves = out.querySelectorAll('[data-saveres]');

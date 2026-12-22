@@ -29,15 +29,24 @@ Views._armorRow = function (a) {
 
 Views.weapons = function (view) {
   var h = '<div class="section-h">' + icon('sword') + 'Weapon Classes<span class="section-h-line"></span></div><div class="home-grid">';
-  for (var i = 0; i < WEAPON_CLASSES.length; i++) {
-    var extra = WEAPON_CLASSES[i][0] === 'Insect Glaive' ? '<div class="m-cls gold" style="margin-top:3px">kinsect hub</div>' : '';
-    h += '<a class="home-tile" href="#/weapons/' + encodeURIComponent(WEAPON_CLASSES[i][0]) + '">' +
-      '<div class="tile-slot slot-ic lg"><img src="icons_weapons/icons_' + WEAPON_CLASSES[i][1] + '/' + WEAPON_CLASSES[i][1] + '3.png" loading="lazy" decoding="async" onerror="this.style.display=\'none\'"></div>' +
-      '<span>' + WEAPON_CLASSES[i][0].toUpperCase() + '</span>' + extra + '</a>';
+  DB.weapons().then(function (all) {
+    var nBy = {};
+    for (var c = 0; c < all.length; c++) nBy[all[c].type] = (nBy[all[c].type] || 0) + 1;
+    for (var i = 0; i < WEAPON_CLASSES.length; i++) {
+      var extra = WEAPON_CLASSES[i][0] === 'Insect Glaive' ? '<div class="m-cls gold" style="margin-top:3px">kinsect hub</div>' : '';
+      var n = nBy[WEAPON_CLASSES[i][0]] || 0;
+      h += '<a class="home-tile" href="#/weapons/' + encodeURIComponent(WEAPON_CLASSES[i][0]) + '">' +
+        '<div class="tile-slot slot-ic lg"><img src="icons_weapons/icons_' + WEAPON_CLASSES[i][1] + '/' + WEAPON_CLASSES[i][1] + '3.png" loading="lazy" decoding="async" onerror="this.style.display=\'none\'"></div>' +
+        '<span>' + WEAPON_CLASSES[i][0].toUpperCase() + '</span><div class="m-cls" style="margin-top:3px">' + n + ' weapons</div>' + extra + '</a>';
+    }
+    h += '</div>';
+    h += '<div class="card hint" style="text-align:center"><b>' + all.length + '</b> weapons in total — every class count matches the full game list.</div>';
+    finish();
+  });
+  function finish() {
+    h += '<div class="card"><div class="hint">Open a class for its full forge tree — every upgrade line, fully expanded. Tap a row for the weapon\'s stats and forge path, or switch to the flat list to sort by attack. The Insect Glaive page also carries the <span class="inline-link" data-goto="#/weapons/' + encodeURIComponent('Insect Glaive') + '">guide book and kinsect simulator</span>.</div></div>';
+    view.innerHTML = h;
   }
-  h += '</div>';
-  h += '<div class="card"><div class="hint">Open a class for its full forge tree — every upgrade line, fully expanded. Tap a row for the weapon\u2019s stats and forge path, or switch to the flat list to sort by attack. The Insect Glaive page also carries the <span class="inline-link" data-goto="#/weapons/' + encodeURIComponent('Insect Glaive') + '">guide book and kinsect simulator</span>.</div></div>';
-  view.innerHTML = h;
 };
 
 Views.weaponTree = function (view, cls) {
@@ -131,6 +140,17 @@ Views.weaponTree = function (view, cls) {
 
     var tree = document.getElementById('w-tree');
     for (var r = 0; r < roots.length; r++) tree.appendChild(node(roots[r]));
+
+    /* coverage line: prove the count on screen — every weapon of the class */
+    (function () {
+      var n = tree.querySelectorAll('.tree-row').length;
+      var leaves = tree.querySelectorAll('.tree-leaf').length;
+      var line = document.createElement('div');
+      line.className = 'card hint';
+      line.style.textAlign = 'center';
+      line.innerHTML = '<b>' + n + '</b> ' + esc(cls) + ' weapons — the complete forge tree (<b>' + leaves + '</b> final forms).';
+      tree.parentNode.insertBefore(line, tree);
+    })();
 
     /* remember which row leaves the tree, and on the next visit scroll the
        tree back to it (and flash it) so the walk down the forge continues

@@ -83,15 +83,25 @@ Views.items = function (view) {
       if (st.sort === 'rarity') rows.sort(function (a, b) { return (b.rar || 1) - (a.rar || 1) || a.name.localeCompare(b.name); });
       else if (st.sort === 'value') rows.sort(function (a, b) { return (b.sell || 0) - (a.sell || 0) || a.name.localeCompare(b.name); });
       else rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
+      /* page in blocks so every one of the 7,324 items is reachable:
+         240 to start, then Show more keeps appending — nothing is hidden */
+      var shown = st.shown || (st.shown = 240);
       var out = '';
-      for (var r = 0; r < rows.length && r < 400; r++) out += Views._itemRow(rows[r]);
+      for (var r = 0; r < rows.length && r < shown; r++) out += Views._itemRow(rows[r]);
+      var more = rows.length - Math.min(rows.length, shown);
       listEl.innerHTML = '<ul class="row-list">' + (out || '<div class="card"><div class="hint">No matches.</div></div>') + '</ul>' +
-        (rows.length > 400 ? '<div class="card hint">Showing first 400 — keep typing to narrow down.</div>' : '');
-      fi.count(Math.min(rows.length, 400), list.length);
+        (more > 0 ? '<div class="card hint" id="i-more" style="text-align:center;cursor:pointer;font-weight:700;color:var(--gold)">SHOW ' + Math.min(more, 240) + ' MORE — ' + more + ' item(s) left</div>' : '');
+      var moreEl = listEl.querySelector('#i-more');
+      if (moreEl) moreEl.onclick = function () { st.shown = shown + 240; render(); };
+      fi.count(Math.min(rows.length, shown), list.length);
       MH.bindFavButtons(listEl);
     }
 
-    document.getElementById('it-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); }, 110);
+    document.getElementById('it-search').oninput = debounce(function () {
+      filter.q = this.value.trim().toLowerCase();
+      fi.state.shown = 240;   /* a new query starts a fresh page */
+      render();
+    }, 110);
     render();
   });
 };
