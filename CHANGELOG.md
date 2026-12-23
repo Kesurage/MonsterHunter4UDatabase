@@ -1,6 +1,17 @@
 # Changelog
 # Changelog
 
+## Update 9 (MH4U Database 3.0)
+
+- **Fixed: the Armor Set Search silently dropped 546 armor pieces.** The "UNISEX ONLY" gender option was excluding every Male-only and Female-only piece (268 + 278) instead of including both sides. It is now "BOTH GENDERS" and combs every piece either hunter can wear — the pool line proves it: the same Attack + Handicraft / G-rank / Blademaster search that said "Combed 700 of 3087" now says "Combed 878 of 3087", and with no filters it reads 3,087 of 3,087.
+- **Fixed: the Manual Build weapon picker only offered 615 final weapons.** 1,709 of the game's 2,324 weapons — every upgrade stage — could not be equipped in the builder. All 2,324 are pickable now, with class filter chips that show each class's full count, final forms listed first and upgrade stages right behind them.
+- **Fixed: Torso Up was ignored.** The game doubles the body piece's skill points for each Torso Up piece worn (70 pieces in the game). Both the Set Search math and the Manual Build tally now apply it: a 2-piece Akantor Aegis + Alloy Greaves test reads Expert 6, Handicraft 4, Sharpness -4 — exactly the doubled values.
+- **Fixed: jewel negative side-effects were missing from result cards.** Attack Jewel 1 gives Defense -1, Absorber Jewel 1 gives Reload Spd -1, and so on across 149 jewels. Result cards now tally the FULL net points of every skill the set touches, negatives included, so the activated-tier list is what you would actually see in-game.
+- **New: charm-only skill guard.** Auto-Guard has no armor piece and no jewel anywhere in MH4U — only a charm can carry it. Picking it as a search target now explains that instead of returning empty results.
+- **Accuracy audit, every number hand-checked:** the top result of an Attack + Handicraft G-rank search was verified piece-by-piece against the database — all 15 displayed skill totals matched exactly — and the pool count was recomputed independently in Python (878).
+
+# Changelog
+
 ## Update 8 (MH4U Database 3.0)
 
 - **Added: Kirin Acquisition** (Event 6★, Tower Summit — Slay a Kirin and an Oroshi Kirin, 25,500z, with the full Oroshi Kirin Ticket reward table). Found by a name-by-name diff against Kiranico's complete quest list; every other quest (Caravan, Guild, Event/DLC) matched. 510 quests total now.

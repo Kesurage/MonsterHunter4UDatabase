@@ -11,6 +11,13 @@
 var ASB_SLOTS = [['head', 'Head'], ['body', 'Body'], ['arms', 'Arms'], ['waist', 'Waist'], ['legs', 'Legs']];
 var ASB_SLOT_NAME = { head: 'Head', body: 'Body', arms: 'Arms', waist: 'Waist', legs: 'Legs' };
 
+/* 'Torso Up' on Head/Arms/Waist/Legs gems the body piece's skill points
+   one extra time each — global, used by the solver and the manual tally */
+function torsoUpOf(p) {
+  for (var s = 0; s < p.skills.length; s++) if (p.skills[s].tree === 'Torso Up') return p.skills[s].pts;
+  return 0;
+}
+
 function asbTabs(active) {
   return '<div class="chip-row" style="margin-bottom:11px">' +
     '<span class="chip' + (active === 'search' ? ' active' : '') + '" data-goto="#/asb" style="-webkit-flex:1;flex:1;text-align:center;padding:10px;font-size:13px">SET SEARCH</span>' +
@@ -59,10 +66,10 @@ Views.asb = function (view, params) {
       '<span class="chip small' + (st.ht === 'Blade' ? ' active' : '') + '" data-v="Blade">BLADEMASTER</span>' +
       '<span class="chip small' + (st.ht === 'Gunner' ? ' active' : '') + '" data-v="Gunner">GUNNER</span></div>';
     h += '<div class="kv" style="margin-bottom:6px"><div class="k">Hunter gender</div></div><div class="chip-row" id="as-gen">' +
-      '<span class="chip small' + (st.gender === 'Both' ? ' active' : '') + '" data-v="Both">UNISEX ONLY</span>' +
+      '<span class="chip small' + (st.gender === 'Both' ? ' active' : '') + '" data-v="Both">BOTH GENDERS</span>' +
       '<span class="chip small' + (st.gender === 'Male' ? ' active' : '') + '" data-v="Male">MALE HUNTER</span>' +
       '<span class="chip small' + (st.gender === 'Female' ? ' active' : '') + '" data-v="Female">FEMALE HUNTER</span></div>' +
-      '<div class="hint" style="margin-top:5px">The game makes gendered armor for both sides — a male hunter can never wear Female-only pieces and vice versa. Pick your hunter\'s gender so those sets are included.</div>' +
+      '<div class="hint" style="margin-top:5px">The game makes gendered armor for both sides — a male hunter can never wear Female-only pieces and vice versa. BOTH GENDERS searches each hunter separately, so Male-only and Female-only sets all appear (never mixed in one set). Pick your own hunter\'s gender to see only what you can actually wear.</div>' +
     '</div><div class="card"><div class="card-title">' + icon('shield') + 'Search Scope</div>' +
       '<div class="kv" style="margin-bottom:6px"><div class="k">Progress</div></div><div class="chip-row" id="as-gate">' +
       '<span class="chip small' + (st.gate === 'any' ? ' active' : '') + '" data-v="any">EVERYTHING</span>' +
@@ -114,8 +121,26 @@ Views.asb = function (view, params) {
     document.getElementById('as-tp').onchange = function () { st.talPts = parseInt(this.value, 10) || 0; MH.save(); };
     document.getElementById('as-tsl').onchange = function () { st.talSlots = parseInt(this.value, 10) || 0; MH.save(); };
 
+    /* a skill with no armor piece and no jewel at all (Auto-Guard is the one
+       in MH4U) can only come from a charm — say so instead of empty results */
+    function charmOnlySkill(name) {
+      var armorTrees = {}, decoTrees = {};
+      var ar = DB._vals.armor || [], dc = DB._vals.decorations || [];
+      for (var ai = 0; ai < ar.length; ai++) for (var as2 = 0; as2 < ar[ai].skills.length; as2++) armorTrees[ar[ai].skills[as2].tree] = 1;
+      for (var di = 0; di < dc.length; di++) for (var ds2 = 0; ds2 < dc[di].skills.length; ds2++) decoTrees[dc[di].skills[ds2].tree] = 1;
+      return name && !armorTrees[name] && !decoTrees[name];
+    }
+
     document.getElementById('as-run').onclick = function () {
       if (!st.s1) { toast('Pick skill 1 first'); return; }
+      var warnTxt = '';
+      if (charmOnlySkill(st.s1) || charmOnlySkill(st.s2)) {
+        warnTxt = (charmOnlySkill(st.s1) ? st.s1 : st.s2) + ' has no armor piece and no jewel in the whole game — only a charm can activate it.';
+        if (!st.talSkill || (st.talSkill !== st.s1 && st.talSkill !== st.s2)) {
+          document.getElementById('as-out').innerHTML = '<div class="card"><div class="hint">' + warnTxt + ' Set the talisman below to that skill to search for it.</div></div>';
+          return;
+        }
+      }
       var t0 = Date.now();
       var res = asbSearchSolve(st);
       var ms = Date.now() - t0;
@@ -128,7 +153,8 @@ Views.asb = function (view, params) {
         var pa = armor[pi];
         if (pa.ht !== 'Both' && pa.ht !== null && st.ht !== 'Both' && pa.ht !== st.ht) continue;
         if (pa.rar < gateMin || pa.rar > gateMax) continue;
-        if (pa.gender && pa.gender !== 'Both' && pa.gender !== st.gender) continue;
+        /* gender=Both means "either hunter works" — the piece enters if EITHER side can wear it */
+        if (pa.gender && pa.gender !== 'Both' && st.gender !== 'Both' && pa.gender !== st.gender) continue;
         pool++;
       }
       var poolLine = '<div class="card hint" style="text-align:center">Combed <b>' + pool + '</b> of ' + armor.length + ' armor pieces (hunter type, progress and gender applied).</div>';
@@ -223,8 +249,9 @@ function asbSearchSolve(st) {
     var a = armor[i];
     if (a.ht !== 'Both' && a.ht !== null && st.ht !== 'Both' && a.ht !== st.ht) continue;
     if (a.rar < gateMin || a.rar > gateMax) continue;
-    /* gender: the hunter's own gender wears unisex + that side's gear */
-    if (a.gender && a.gender !== 'Both' && a.gender !== st.gender) continue;
+    /* gender: the hunter's own gender wears unisex + that side's gear;
+       'Both' = either hunter works, so any piece is a candidate */
+    if (a.gender && a.gender !== 'Both' && st.gender !== 'Both' && a.gender !== st.gender) continue;
     cands[a.slot].push(a);
   }
 
@@ -264,7 +291,7 @@ function asbSearchSolve(st) {
     lists.push(pool);
   }
 
-  var beam = [{ pieces: [], pts: {}, def: 0 }];
+  var beam = [{ pieces: [], pts: {}, torsoMult: 1, def: 0 }];
   for (var lv = 0; lv < 5; lv++) {
     var next = [];
     for (var b = 0; b < beam.length; b++) {
@@ -274,7 +301,8 @@ function asbSearchSolve(st) {
         for (var sk = 0; sk < skills.length; sk++) {
           pts[skills[sk]] = (beam[b].pts[skills[sk]] || 0) + skillPts(piece, skills[sk]);
         }
-        next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, def: beam[b].def + piece.def });
+        /* slot 1 is the body piece: keep it so its skills can be doubled later */
+        next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, body: beam[b].body || (lv === 0 ? piece : null), torsoMult: beam[b].torsoMult * (torsoUpOf(piece) > 0 ? 2 : 1), def: beam[b].def + piece.def });
       }
     }
     next.sort(function (x, y) {
@@ -293,7 +321,10 @@ function asbSearchSolve(st) {
     var set = beam[r];
     var deficits = {};
     for (var s3 = 0; s3 < skills.length; s3++) {
-      var need = 10 - (set.pts[skills[s3]] || 0);
+      var have = set.pts[skills[s3]] || 0;
+      /* Torso Up pieces double the body's contribution to every skill */
+      if (set.body) have += (set.torsoMult - 1) * skillPts(set.body, skills[s3]);
+      var need = 10 - have;
       if (st.talSkill === skills[s3]) need -= st.talPts;
       deficits[skills[s3]] = need;
     }
@@ -311,7 +342,12 @@ function asbSearchSolve(st) {
     var key = set.pieces.map(function (p) { return p.id; }).join('-');
     if (seenKey[key]) continue;
     seenKey[key] = 1;
-    results.push({ pieces: set.pieces, def: set.def, fill: fill, skills: skills, pts: set.pts, tal: st });
+    /* carry the torso-doubled totals into the result card */
+    var ptsOut = {};
+    for (var so = 0; so < skills.length; so++) {
+      ptsOut[skills[so]] = (set.pts[skills[so]] || 0) + (set.body ? (set.torsoMult - 1) * skillPts(set.body, skills[so]) : 0);
+    }
+    results.push({ pieces: set.pieces, def: set.def, fill: fill, skills: skills, pts: ptsOut, tal: st });
   }
   results.sort(function (x, y) { return y.def - x.def; });
   return results.slice(0, 12);
@@ -353,18 +389,21 @@ function asbResultHTML(res, idx, st) {
     h += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' +' + st.talPts + ' \u00B7 ' + st.talSlots + ' slots</div></div>';
   }
 
+  /* full net tally, every tree the set touches — including jewel NEGATIVES:
+     e.g. an Attack Jewel 1 costs Defense -1, and the card must show it */
   var totals = {};
-  for (var s = 0; s < res.skills.length; s++) {
-    var t = res.pts[res.skills[s]] || 0;
-    if (st.talSkill === res.skills[s]) t += st.talPts;
-    var jewelPts = 0;
-    for (var did in decoNames) {
-      var dd = DB.byId('decorations', parseInt(did, 10));
-      if (!dd) continue;
-      for (var ds = 0; ds < dd.skills.length; ds++) if (dd.skills[ds].tree === res.skills[s]) jewelPts += dd.skills[ds].pts * decoNames[did];
+  for (var p2 = 0; p2 < res.pieces.length; p2++) {
+    for (var ps = 0; ps < res.pieces[p2].skills.length; ps++) {
+      var tr = res.pieces[p2].skills[ps].tree;
+      totals[tr] = (totals[tr] || 0) + res.pieces[p2].skills[ps].pts;
     }
-    totals[res.skills[s]] = t + jewelPts;
   }
+  for (var did in decoNames) {
+    var dd = DB.byId('decorations', parseInt(did, 10));
+    if (!dd) continue;
+    for (var ds = 0; ds < dd.skills.length; ds++) totals[dd.skills[ds].tree] = (totals[dd.skills[ds].tree] || 0) + dd.skills[ds].pts * decoNames[did];
+  }
+  if (st.talSkill) totals[st.talSkill] = (totals[st.talSkill] || 0) + (st.talPts || 0);
   /* the tier actually reached, straight from the skill tree's thresholds */
   var treeByName2 = {};
   var allTrees = DB._vals.skills;
@@ -608,21 +647,33 @@ Views.asbManual = function (view) {
     }
 
     function pickWeapon(cb) {
-      var weapons = DB._vals.weapons.filter(function (w) { return w.final; });
-      weapons.sort(function (a, b) { return a.type < b.type ? -1 : a.type > b.type ? 1 : a.rar - b.rar; });
+      /* every weapon in the game is pickable — final forms first, upgrade
+         stages after, class filter chips with the full per-class counts */
+      var weapons = DB._vals.weapons.slice(0);
+      weapons.sort(function (a, b) {
+        return (b.final ? 1 : 0) - (a.final ? 1 : 0) || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) || b.rar - a.rar || (a.name < b.name ? -1 : 1);
+      });
       MH.openModal('Choose a Weapon', function (box, close) {
-        box.innerHTML = '<div class="searchbar">' + icon('search') + '<input id="pw-search" placeholder="Search weapons…"></div><div id="pw-list"></div>';
-        function render(q) {
+        var classes = {};
+        for (var wcx = 0; wcx < weapons.length; wcx++) classes[weapons[wcx].type] = (classes[weapons[wcx].type] || 0) + 1;
+        var chips = '<span class="chip small active" data-wc="">ALL (' + weapons.length + ')</span>';
+        for (var cn in classes) chips += '<span class="chip small" data-wc="' + esc(cn) + '">' + esc(cn) + ' (' + classes[cn] + ')</span>';
+        box.innerHTML = '<div class="searchbar">' + icon('search') + '<input id="pw-search" placeholder="Search all ' + weapons.length + ' weapons…"></div>' +
+          '<div class="chip-row" style="margin-bottom:8px" id="pw-cls">' + chips + '</div>' +
+          '<div id="pw-list"></div>';
+        var wq = '', wc = '';
+        function render() {
           var h = '<ul class="row-list"><li class="row" data-clear="1">' + slotImg(null, '', 'x') + '<div class="r-main"><div class="r-name">Remove weapon</div></div></li>';
           for (var i = 0; i < weapons.length; i++) {
             var w = weapons[i];
-            if (q && w.name.toLowerCase().indexOf(q) === -1) continue;
+            if (wc && w.type !== wc) continue;
+            if (wq && w.name.toLowerCase().indexOf(wq) === -1) continue;
             h += '<li class="row" data-wid="' + w.id + '"><div class="r-ic"><img loading="lazy" decoding="async" src="' + weaponIcon(w) + '"></div>' +
               '<div class="r-main"><div class="r-name">' + esc(w.name) + '</div>' +
               '<div class="r-sub">' + esc(w.type) + ' \u00B7 Atk ' + w.atk +
               (w.el ? ' \u00B7 ' + esc(w.el) : '') + (w.awk ? ' \u00B7 ' + esc(w.awk) : '') +
               ' \u00B7 ' + (w.aff > 0 ? '+' : '') + (w.aff || 0) + '%</div></div>' +
-              '<div class="r-side">' + slotsDots(w.slots || 0) + '<br><span class="muted small">R' + w.rar + '</span></div></li>';
+              '<div class="r-side">' + slotsDots(w.slots || 0) + '<br><span class="muted small">R' + w.rar + (w.final ? ' \u00B7 final' : '') + '</span></div></li>';
           }
           h += '</ul>';
           box.querySelector('#pw-list').innerHTML = h;
@@ -635,8 +686,17 @@ Views.asbManual = function (view) {
             };
           }
         }
-        box.querySelector('#pw-search').oninput = debounce(function () { render(this.value.trim().toLowerCase()); });
-        render('');
+        box.querySelector('#pw-search').oninput = debounce(function () { wq = this.value.trim().toLowerCase(); render(); });
+        box.querySelector('#pw-cls').onclick = function (e) {
+          var t = e.target;
+          if (!t.getAttribute || t.getAttribute('data-wc') === null) return;
+          wc = t.getAttribute('data-wc');
+          var cs = this.querySelectorAll('.chip');
+          for (var i = 0; i < cs.length; i++) cs[i].classList.remove('active');
+          t.classList.add('active');
+          render();
+        };
+        render();
       });
     }
 
@@ -688,8 +748,18 @@ Views.asbManual = function (view) {
         mdef += a.mdef || a.def || 0;
         res.fire += a.fire || 0; res.water += a.water || 0; res.thu += a.thu || 0;
         res.ice += a.ice || 0; res.dra += a.dra || 0;
-        for (var x = 0; x < a.skills.length; x++) totals[a.skills[x].tree] = (totals[a.skills[x].tree] || 0) + a.skills[x].pts;
+      for (var x = 0; x < a.skills.length; x++) totals[a.skills[x].tree] = (totals[a.skills[x].tree] || 0) + a.skills[x].pts;
       }
+      /* Torso Up: each Torso Up piece worn (Head/Arms/Waist/Legs) makes the
+         body's skill points count one extra time, exactly like the game */
+      var body = s.body;
+      function torsoAgain() {
+        for (var y = 0; y < body.skills.length; y++) totals[body.skills[y].tree] = (totals[body.skills[y].tree] || 0) + body.skills[y].pts;
+      }
+      if (body && s.head && torsoUpOf(s.head) > 0) torsoAgain();
+      if (body && s.arms && torsoUpOf(s.arms) > 0) torsoAgain();
+      if (body && s.waist && torsoUpOf(s.waist) > 0) torsoAgain();
+      if (body && s.legs && torsoUpOf(s.legs) > 0) torsoAgain();
       for (var dk in s.decos) {
         var d = s.decos[dk];
         if (!d) continue;
