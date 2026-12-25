@@ -1,6 +1,17 @@
 # Changelog
 # Changelog
 
+## Update 10 (MH4U Database 3.0)
+
+- **Fixed: the builder recommended builds that cannot exist in-game.** The Set Search could put Male-only and Female-only armor pieces in one set — a set no hunter can wear. Every set is now built by one hunter of one gender (verified: 0 mixed sets across Attack/Handicraft, Guard/Hearing, Status/Poison and Gunner-Female searches). Each result card now shows a **Worn by** line: BLADEMASTER / GUNNER / ANY HUNTER, plus MALE/FEMALE HUNTER for gender-locked sets.
+- **Fixed: Max Defense was flat wrong for 739 G-rank Blademaster pieces.** Values like 150/152/154 are impossible — cross-checked against Kiranico piece pages (Tempest Robe, Esurient Z, Dragonfeet X, Akantor Aegis, Grand Hyuga Hakama all read "— 127"); every crafted G-rank Blademaster piece caps at 127, Gunner at 97. All 739 values snapped to the real ceiling; Low/High-rank values were already correct (Alloy 8→114, Nargacuga 22→124 verified unchanged).
+- **Fixed: 130 EX event pieces were locked to the wrong weapon class.** EX Artian/Kirin and friends are usable by Blademaster AND Gunner in-game (Kiranico "Type All") but were split into Blade-only/Gunner-only halves, hiding them from half of all searches. They are now Any-hunter, and the pool line reflects it (the Attack G-rank Blademaster search combed 943 pieces, up from 878).
+- **Fixed: phantom negative skills.** +2/-3-point leftovers were activating skills that need ten points: "Hunger -2 → Raise Hunger", "Sharpness +3 → Blunt Edge". Skill tiers now follow the game's rule — positive totals only climb positive tiers, negative totals only fire at their true thresholds (≤ -10 etc.). Negative tiers still show when actually reached (e.g. Eating -10), and piece rows finally render "-2" instead of "+-2".
+- **Fixed: SAVE TO BUILDER dropped jewels.** Talisman and weapon jewels were never carried over, so a saved set could activate fewer skills than the search result promised. Round-trip verified: a saved set loads in the builder with identical totals (Handicraft +11, Attack +15) and its talisman/weapon jewels intact.
+- **Info polish:** result cards show Weapon jewels on their own line with the talisman summary; the Equipment Info panel shows a proper empty state instead of "0 Defense 0 Max Def 0/5"; the armor picker gains an Any-type chip, and the Search's gender row is labelled plainly (BOTH GENDERS searches each hunter side, never mixing them in one set).
+
+# Changelog
+
 ## Update 9 (MH4U Database 3.0)
 
 - **Fixed: the Armor Set Search silently dropped 546 armor pieces.** The "UNISEX ONLY" gender option was excluding every Male-only and Female-only piece (268 + 278) instead of including both sides. It is now "BOTH GENDERS" and combs every piece either hunter can wear — the pool line proves it: the same Attack + Handicraft / G-rank / Blademaster search that said "Combed 700 of 3087" now says "Combed 878 of 3087", and with no filters it reads 3,087 of 3,087.

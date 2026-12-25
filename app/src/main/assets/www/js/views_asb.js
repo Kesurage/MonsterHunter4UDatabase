@@ -18,6 +18,38 @@ function torsoUpOf(p) {
   return 0;
 }
 
+/* the tier a total actually activates, with the game's rule: positive
+   points only climb the positive tiers, negative points only fall to the
+   negative ones — +3 Sharpness is NOTHING, never Blunt Edge */
+var ASB_TREES = null;
+function tierFor(treeName, total) {
+  if (total >= 0) {
+    var best = null;
+    ASB_TREES = ASB_TREES || (function () { var m = {}, t = DB._vals.skills; for (var i = 0; i < t.length; i++) m[t[i].name] = t[i]; return m; })();
+    var tr = ASB_TREES[treeName];
+    if (!tr) return null;
+    for (var i = 0; i < tr.sk.length; i++) {
+      if (tr.sk[i].pts > 0 && total >= tr.sk[i].pts) best = tr.sk[i];
+    }
+    return best;
+  }
+  return negTierFor(treeName, total);
+}
+function negTierFor(treeName, total) {
+  ASB_TREES = ASB_TREES || (function () { var m = {}, t = DB._vals.skills; for (var i = 0; i < t.length; i++) m[t[i].name] = t[i]; return m; })();
+  var tr = ASB_TREES[treeName];
+  if (!tr) return null;
+  /* a negative tier p fires only when the total falls TO p (total <= p);
+     the mildest one reached is the one closest to zero */
+  var worst = null;
+  for (var i = 0; i < tr.sk.length; i++) {
+    if (tr.sk[i].pts < 0 && total <= tr.sk[i].pts) worst = tr.sk[i];
+  }
+  return worst;
+}
+/* '+3' / '-2' with the sign in the right place, never '+-2' */
+function ptsLabel(v) { return (v > 0 ? '+' : '') + v + ' pts'; }
+
 function asbTabs(active) {
   return '<div class="chip-row" style="margin-bottom:11px">' +
     '<span class="chip' + (active === 'search' ? ' active' : '') + '" data-goto="#/asb" style="-webkit-flex:1;flex:1;text-align:center;padding:10px;font-size:13px">SET SEARCH</span>' +
@@ -291,18 +323,22 @@ function asbSearchSolve(st) {
     lists.push(pool);
   }
 
-  var beam = [{ pieces: [], pts: {}, torsoMult: 1, def: 0 }];
+  var beam = [{ pieces: [], pts: {}, torsoMult: 1, gender: null, def: 0 }];
   for (var lv = 0; lv < 5; lv++) {
     var next = [];
     for (var b = 0; b < beam.length; b++) {
       for (var c = 0; c < lists[lv].length; c++) {
         var piece = lists[lv][c];
+        /* one set, one hunter: never mix gender-locked pieces from both
+           sides — a real hunter cannot wear Male-only AND Female-only gear */
+        var pg = piece.gender === 'Male' || piece.gender === 'Female' ? piece.gender : null;
+        if (pg && beam[b].gender && beam[b].gender !== pg) continue;
         var pts = {};
         for (var sk = 0; sk < skills.length; sk++) {
           pts[skills[sk]] = (beam[b].pts[skills[sk]] || 0) + skillPts(piece, skills[sk]);
         }
         /* slot 1 is the body piece: keep it so its skills can be doubled later */
-        next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, body: beam[b].body || (lv === 0 ? piece : null), torsoMult: beam[b].torsoMult * (torsoUpOf(piece) > 0 ? 2 : 1), def: beam[b].def + piece.def });
+        next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, body: beam[b].body || (lv === 0 ? piece : null), torsoMult: beam[b].torsoMult * (torsoUpOf(piece) > 0 ? 2 : 1), gender: beam[b].gender || pg, def: beam[b].def + piece.def });
       }
     }
     next.sort(function (x, y) {
@@ -347,10 +383,20 @@ function asbSearchSolve(st) {
     for (var so = 0; so < skills.length; so++) {
       ptsOut[skills[so]] = (set.pts[skills[so]] || 0) + (set.body ? (set.torsoMult - 1) * skillPts(set.body, skills[so]) : 0);
     }
-    results.push({ pieces: set.pieces, def: set.def, fill: fill, skills: skills, pts: ptsOut, tal: st });
+    results.push({ pieces: set.pieces, def: set.def, fill: fill, bins: bins, skills: skills, pts: ptsOut, tal: st });
   }
   results.sort(function (x, y) { return y.def - x.def; });
   return results.slice(0, 12);
+}
+
+/* one bin's jewels as a compact text list: 'Guard Jewel 1 x2' */
+function binList(bin) {
+  var out = [];
+  for (var id in bin) {
+    var d = DB.byId('decorations', parseInt(id, 10));
+    out.push((d ? d.name : '?') + ' \u00D7' + bin[id]);
+  }
+  return out.join(', ');
 }
 
 function asbResultHTML(res, idx, st) {
@@ -362,6 +408,25 @@ function asbResultHTML(res, idx, st) {
     var bin = res.fill.assign[b];
     for (var id in bin) decoNames[id] = (decoNames[id] || 0) + bin[id];
   }
+
+  /* who can actually wear this set — the hunter type and, when the set is
+     gender-locked, which hunter it belongs to */
+  var wear = {};
+  for (var w0 = 0; w0 < res.pieces.length; w0++) {
+    var wp = res.pieces[w0];
+    if (wp.ht === 'Blade') wear.blade = 1;
+    else if (wp.ht === 'Gunner') wear.gunner = 1;
+    if (wp.gender === 'Male') wear.male = 1;
+    else if (wp.gender === 'Female') wear.female = 1;
+  }
+  var wearBits = [];
+  if (wear.blade && wear.gunner) wearBits.push('ANY HUNTER');
+  else if (wear.blade) wearBits.push('BLADEMASTER');
+  else if (wear.gunner) wearBits.push('GUNNER');
+  else if (res.pieces.length) wearBits.push('ANY HUNTER');
+  var genBits = wear.male && wear.female ? null : (wear.male ? 'MALE HUNTER' : (wear.female ? 'FEMALE HUNTER' : null));
+  if (genBits) wearBits.push(genBits);
+  if (wearBits.length) h += '<div class="kv" style="margin-top:6px"><div class="k">Worn by</div><div class="v gold">' + wearBits.join(' \u00B7 ') + '</div></div>';
 
   for (var p = 0; p < res.pieces.length; p++) {
     var piece = res.pieces[p];
@@ -376,18 +441,20 @@ function asbResultHTML(res, idx, st) {
     h += '<div class="row" data-go="#/armor-piece/' + piece.id + '">' +
       slotImg(armorIcon(piece), '', 'shield') +
       '<div class="r-main"><div class="r-name">' + esc(piece.name) + '</div>' +
-      '<div class="r-sub">' + piece.skills.map(function (s) { return esc(s.tree) + ' +' + s.pts; }).join(' \u00B7 ') + ' \u00B7 ' + slotsDots(piece.slots || 0) + '</div>' +
+      '<div class="r-sub">' + piece.skills.map(function (s) { return esc(s.tree) + ' ' + (s.pts > 0 ? '+' : '') + s.pts; }).join(' \u00B7 ') + ' \u00B7 ' + slotsDots(piece.slots || 0) + '</div>' +
       jewelLine + '</div><div class="r-side small">R' + piece.rar + '</div></div>';
   }
-  if (res.fill.assign.length === 7) {
-    var wj = res.fill.assign[6];
-    var wnames = [];
-    for (var wid in wj) { var wd = DB.byId('decorations', parseInt(wid, 10)); wnames.push((wd ? wd.name : '?') + ' \u00D7' + wj[wid]); }
-    if (st.talSkill) h += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' +' + st.talPts + ' \u00B7 ' + st.talSlots + ' slots</div></div>';
-    if (wnames.length) h += '<div class="kv"><div class="k">Weapon jewels</div><div class="v">' + wnames.join(', ') + '</div></div>';
-  } else if (st.talSkill) {
-    h += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' +' + st.talPts + ' \u00B7 ' + st.talSlots + ' slots</div></div>';
+  /* bins are the five pieces, then Talisman (if slotted), then Weapon (if
+     slotted) — show whatever jewels sit on the last bins */
+  var nbins = res.bins ? res.bins.length : res.fill.assign.length;
+  var talBin = null, wBin = null;
+  for (var bi = 5; bi < nbins; bi++) {
+    var bl = res.bins && res.bins[bi] ? res.bins[bi].label : null;
+    if (bl === 'Talisman') talBin = res.fill.assign[bi];
+    else if (bl === 'Weapon') wBin = res.fill.assign[bi];
   }
+  if (st.talSkill) h += '<div class="kv"><div class="k">Talisman</div><div class="v">' + esc(st.talSkill) + ' ' + (st.talPts > 0 ? '+' : '') + st.talPts + ' pts \u00B7 ' + st.talSlots + ' slots' + (talBin && Object.keys(talBin).length ? ' \u00B7 ' + binList(talBin) : '') + '</div></div>';
+  if (wBin && Object.keys(wBin).length) h += '<div class="kv"><div class="k">Weapon jewels</div><div class="v">' + binList(wBin) + '</div></div>';
 
   /* full net tally, every tree the set touches — including jewel NEGATIVES:
      e.g. an Attack Jewel 1 costs Defense -1, and the card must show it */
@@ -410,43 +477,46 @@ function asbResultHTML(res, idx, st) {
   for (var at = 0; at < allTrees.length; at++) treeByName2[allTrees[at].name] = allTrees[at];
   var act = [];
   for (var tn in totals) {
-    var actTier = null;
-    var tTree = treeByName2[tn];
-    if (tTree) {
-      for (var as = tTree.sk.length - 1; as >= 0; as--) {
-        if (totals[tn] >= tTree.sk[as].pts) { actTier = tTree.sk[as]; break; }
-      }
-    }
-    act.push(esc(tn) + ' <span class="gold">' + totals[tn] + ' pts' + (actTier ? ' \u2192 ' + esc(actTier.name) : '') + '</span>');
+    var actTier = tierFor(tn, totals[tn]);
+    act.push(esc(tn) + ' <span class="gold">' + ptsLabel(totals[tn]) + (actTier ? ' \u2192 ' + esc(actTier.name) : '') + '</span>');
   }
   h += '<div class="kv" style="margin-top:8px"><div class="k">Activated</div><div class="v">' + act.join(' \u00B7 ') + '</div></div>';
   h += '<button class="btn" data-saveres="' + idx + '" style="width:100%;margin-top:10px">' + icon('star') + ' SAVE TO BUILDER</button></div>';
   return h;
 }
 
-/* save a search result into the manual builder's storage */
+/* save a search result into the manual builder's storage — every jewel,
+   on every bin: the five pieces, the talisman and the weapon */
 function asbSaveResult(res) {
-  var data = { head: null, body: null, arms: null, waist: null, legs: null, weapon: null, tal: null, talSkill: null, talPts: 0, talSlots: 0, decos: {} };
+  var data = { head: null, body: null, arms: null, waist: null, legs: null, weapon: null, tal: null, talSkill: null, talPts: 0, talSlots: 0, wslots: 0, decos: {} };
   for (var p = 0; p < res.pieces.length; p++) {
     data[res.pieces[p].slot.toLowerCase()] = res.pieces[p];
   }
-  if (res.tal && res.tal.talSkill) {
-    data.talSkill = res.tal.talSkill;
-    data.talPts = res.tal.talPts;
-    data.talSlots = res.tal.talSlots;
+  var st = res.tal || {};
+  if (st.talSkill) {
+    data.talSkill = st.talSkill;
+    data.talPts = st.talPts || 0;
+    data.talSlots = st.talSlots || 0;
   }
-  var dk = 0;
-  for (var b = 0; b < res.pieces.length && b < res.fill.assign.length; b++) {
-    var slotKey = res.pieces[b].slot.toLowerCase();
+  /* bin labels are, in order: the five piece names, then Talisman, then Weapon */
+  var SLOTKEY = { Head: 'head', Body: 'body', Arms: 'arms', Waist: 'waist', Legs: 'legs' };
+  for (var b = 0; b < res.fill.assign.length; b++) {
     var bin = res.fill.assign[b];
+    if (!bin) continue;
+    var label = res.bins && res.bins[b] ? res.bins[b].label : (b < 5 ? ASB_SLOT_NAME[res.pieces[b].slot] : null);
+    var grp = label === 'Talisman' ? 'talisman' : (label === 'Weapon' ? 'weapon' : (label && SLOTKEY[label] ? SLOTKEY[label] : null));
+    if (!grp) continue;
+    var dk2 = 0;
     for (var jid in bin) {
       var dec = DB.byId('decorations', parseInt(jid, 10));
       if (!dec) continue;
       for (var c = 0; c < bin[jid]; c++) {
-        data.decos[slotKey + '_' + dk] = dec;
-        dk++;
+        data.decos[grp + '_' + dk2] = dec;
+        dk2++;
       }
     }
+    if (grp === 'talisman') data.talSlots = data.talSlots || dk2;
+    if (grp === 'weapon') data.wslots = Math.max(data.wslots || 0, dk2);
   }
   MH.state.asbSets = MH.state.asbSets || [];
   MH.state.asbSets.push({ name: 'Search set ' + (MH.state.asbSets.length + 1), def: res.def, skills: res.skills.join(', '), data: data });
@@ -529,19 +599,11 @@ function asbValidate(st, t) {
     }
   }
 
-  /* negative skill activations */
-  var trees = DB._vals.skills;
-  var treeByName = {};
-  for (var tr = 0; tr < trees.length; tr++) treeByName[trees[tr].name] = trees[tr];
-  for (var nm in t.totals) {
-    var tree = treeByName[nm];
-    if (!tree || t.totals[nm] >= 0) continue;
-    for (var s = 0; s < tree.sk.length; s++) {
-      if (tree.sk[s].pts < 0 && t.totals[nm] <= tree.sk[s].pts) {
-        warn.push({ ic: 'spark', txt: 'Negative skill active: ' + esc(tree.sk[s].name) + ' (' + nm + ' ' + t.totals[nm] + ').' });
-        break;
-      }
-    }
+  /* negative skill activations — the worst negative tier actually reached */
+  for (var nm2 in t.totals) {
+    if (t.totals[nm2] >= 0) continue;
+    var neg = negTierFor(nm2, t.totals[nm2]);
+    if (neg) warn.push({ ic: 'spark', txt: 'Negative skill active: ' + esc(neg.name) + ' (' + nm2 + ' ' + t.totals[nm2] + ').' });
   }
 
   /* survivability guidance by rank */
@@ -603,7 +665,8 @@ Views.asbManual = function (view) {
       });
       MH.openModal('Choose ' + slot + ' Armor', function (box, close) {
         box.innerHTML = '<div class="searchbar">' + icon('search') + '<input id="pm-search" placeholder="Search…"></div>' +
-          '<div class="chip-row" id="pm-ht"><span class="chip active" data-h="All">All</span><span class="chip" data-h="Blade">Blade</span><span class="chip" data-h="Gunner">Gunner</span></div>' +
+          '<div class="chip-row" id="pm-ht"><span class="chip active" data-h="All">All</span><span class="chip" data-h="Blade">Blade</span><span class="chip" data-h="Gunner">Gunner</span><span class="chip" data-h="Both">Any-type</span></div>' +
+          '<div class="hint" style="margin-bottom:6px">Wearing armor the wrong weapon class cannot use? The build review will flag it in red — pick Any-type for pieces that fit everyone.</div>' +
           '<div id="pm-list"></div>';
         var filter = { q: '', ht: 'All' };
         function render() {
@@ -614,7 +677,8 @@ Views.asbManual = function (view) {
           for (var i = 0; i < pieces.length; i++) {
             var a = pieces[i];
             if (a.slot !== slot) continue;
-            if (filter.ht !== 'All' && a.ht !== 'Both' && a.ht !== filter.ht) continue;
+            if (filter.ht === 'Both') { if (a.ht !== 'Both') continue; }
+            else if (filter.ht !== 'All' && a.ht !== 'Both' && a.ht !== filter.ht) continue;
             if (filter.q && a.name.toLowerCase().indexOf(filter.q) === -1) continue;
             h += '<li class="row" data-pid="' + a.id + '"><div class="r-ic"><img loading="lazy" decoding="async" src="' + armorIcon(a) + '"></div>' +
               '<div class="r-main"><div class="r-name">' + esc(a.name) + '</div>' +
@@ -771,14 +835,10 @@ Views.asbManual = function (view) {
     }
 
     function activatedSkills(t) {
-      var trees = DB._vals.skills, tb = {}, out = [];
-      for (var i = 0; i < trees.length; i++) tb[trees[i].name] = trees[i];
+      var out = [];
       for (var nm in t.totals) {
-        var tree = tb[nm];
-        if (!tree) continue;
-        for (var s = tree.sk.length - 1; s >= 0; s--) {
-          if (t.totals[nm] >= tree.sk[s].pts) { out.push(tree.sk[s].name); break; }
-        }
+        var tier = tierFor(nm, t.totals[nm]);
+        if (tier) out.push(tier.name);
       }
       return out;
     }
@@ -817,13 +877,18 @@ Views.asbManual = function (view) {
       h += '</div></div>';
 
       /* equipment info: defense, max defense, resistances — like the game */
-      h += '<div class="card"><div class="card-title">' + icon('shield') + 'Equipment Info</div>' +
-        '<div class="statline"><div class="stat"><div class="s-v">' + t.def + '</div><div class="s-l">Defense</div></div>' +
-        '<div class="stat"><div class="s-v">' + t.mdef + '</div><div class="s-l">Max Def</div></div>' +
-        '<div class="stat"><div class="s-v">' + t.count + '/5</div><div class="s-l">Pieces</div></div></div>' +
-        '<div class="chip-row" style="margin-top:10px">' +
-        resChip('fire', t.res.fire) + resChip('water', t.res.water) + resChip('thu', t.res.thu) +
-        resChip('ice', t.res.ice) + resChip('dra', t.res.dra) + '</div></div>';
+      h += '<div class="card"><div class="card-title">' + icon('shield') + 'Equipment Info</div>';
+      if (!t.count) {
+        h += '<div class="hint">No armor equipped yet — defense, resistances and skill points appear here as you add pieces. The game window shows exactly this panel.</div></div>';
+      } else {
+        h += '<div class="statline"><div class="stat"><div class="s-v">' + t.def + '</div><div class="s-l">Defense</div></div>' +
+          '<div class="stat"><div class="s-v">' + t.mdef + '</div><div class="s-l">Max Def</div></div>' +
+          '<div class="stat"><div class="s-v">' + t.count + '/5</div><div class="s-l">Pieces</div></div></div>' +
+          '<div class="hint" style="margin-top:6px">Max Def = every piece fully upgraded with Armor Spheres, the in-game ceiling.</div>' +
+          '<div class="chip-row" style="margin-top:10px">' +
+          resChip('fire', t.res.fire) + resChip('water', t.res.water) + resChip('thu', t.res.thu) +
+          resChip('ice', t.res.ice) + resChip('dra', t.res.dra) + '</div></div>';
+      }
 
       /* build review: viable or not, with every issue listed */
       h += asbReviewHTML(rev);
@@ -840,14 +905,10 @@ Views.asbManual = function (view) {
       for (var n = 0; n < names.length; n++) {
         var skName = names[n];
         var pts = t.totals[skName];
-        var tree = treeByName[skName];
-        if (!tree) continue;
-        var active = null;
-        for (var s2 = tree.sk.length - 1; s2 >= 0; s2--) {
-          if (pts >= tree.sk[s2].pts) { active = tree.sk[s2]; break; }
-        }
+        if (!treeByName[skName]) continue;
+        var active = tierFor(skName, pts);
         h += '<div class="asb-skill' + (active ? ' active' : '') + '">' +
-          '<span class="sk-t">' + MH.skillTreeLinkByName(skName) + '</span><span class="muted">' + pts + ' pts' +
+          '<span class="sk-t">' + MH.skillTreeLinkByName(skName) + '</span><span class="muted">' + ptsLabel(pts) +
           (active ? ' &rarr; <span class="gold">' + esc(active.name) + '</span>' : '') + '</span></div>';
         any = true;
       }
