@@ -21,6 +21,9 @@ function torsoUpOf(p) {
 /* the tier a total actually activates, with the game's rule: positive
    points only climb the positive tiers, negative points only fall to the
    negative ones — +3 Sharpness is NOTHING, never Blunt Edge */
+/* the 4U charm table: max positive roll per tree (Kiranico talisman wiki);
+   trees not listed never roll on any charm */
+var ASB_CHARM_CAPS = {"Amplify":4,"Anti-Theft":10,"Arcana":4,"Artillery":14,"Attack":14,"Avarice":6,"Blast C+":6,"Blast S+":6,"Blight Res":8,"Bomb Boost":10,"Brawn":4,"Brutality":4,"C.Range C+":8,"Carnivore":5,"Carving":7,"Charmer":7,"Clust S+":6,"Cold Res":10,"Combo Plus":8,"Combo Rate":10,"Constitutn":8,"Covert":4,"Crag S+":6,"Crit Draw":7,"CritElemnt":7,"CritStatus":7,"Dead Eye":5,"Def Lock":7,"Defense":10,"Destroyer":8,"Dragon Atk":8,"Dragon Res":6,"Eating":6,"Edge Lore":4,"Edgemaster":4,"Elemental":6,"Evade Dist":8,"Evasion":9,"Exhaust C+":8,"Expert":14,"FastCharge":6,"Fate":7,"Fencing":6,"Ferocity":4,"Fire Atk":8,"Fire Res":6,"Flame Aura":10,"FreeElemnt":6,"Frenzy Res":7,"Fury":4,"Gathering":10,"Gloves Off":8,"Gluttony":10,"Guard":8,"Guard Up":8,"Guts":6,"Handicraft":6,"Health":11,"Hearing":8,"Heat Res":10,"Hoarding":6,"Honey":3,"Hunger":8,"Ice Atk":8,"Ice Res":6,"KO":8,"LastingPwr":8,"LightEater":8,"Loading":6,"Maestro":10,"Mounting":10,"Mud/Snow":7,"Mycology":8,"Nimbleness":4,"Normal S+":6,"Normal Up":8,"Para C+":7,"Paralysis":5,"Pellet S+":6,"Pellet Up":8,"Perception":8,"Pierce S+":6,"Pierce Up":8,"Poison":5,"Poison C+":8,"Potential":8,"Power C+":7,"Prayer":6,"Precision":6,"Protection":9,"Prudence":4,"Psychic":8,"PunishDraw":7,"Ranger":8,"Rapid Fire":6,"Readiness":4,"Rec Level":8,"Rec Speed":7,"Recoil":6,"Reload Spd":8,"Resilience":4,"Sense":8,"Sharpener":8,"Sharpness":8,"Sheathing":8,"Sleep":5,"Sleep C+":8,"Slicing S+":6,"Spd Gather":8,"SpeedSetup":10,"Spirit":5,"Stalwart":4,"Stam Drain":8,"Stam Recov":8,"Stamina":8,"Status":8,"Status Res":4,"SteadyHand":4,"Stun":8,"Survivor":6,"TeamLeader":10,"TeamPlayer":10,"Tenderizer":6,"ThunderAtk":8,"ThunderRes":6,"Tranquilzr":7,"Transportr":8,"Tremor Res":7,"Unscathed":6,"Unshakable":4,"Water Atk":8,"Water Res":6,"Whim":10,"Wide-Range":10,"Wind Res":6};
 var ASB_TREES = null;
 function tierFor(treeName, total) {
   if (total >= 0) {
@@ -337,8 +340,10 @@ function asbSearchSolve(st) {
         for (var sk = 0; sk < skills.length; sk++) {
           pts[skills[sk]] = (beam[b].pts[skills[sk]] || 0) + skillPts(piece, skills[sk]);
         }
-        /* slot 1 is the body piece: keep it so its skills can be doubled later */
-        next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, body: beam[b].body || (lv === 0 ? piece : null), torsoMult: beam[b].torsoMult * (torsoUpOf(piece) > 0 ? 2 : 1), gender: beam[b].gender || pg, def: beam[b].def + piece.def });
+        /* the slots are ordered Head, Body, Arms, Waist, Legs — lv 1 is the
+           BODY piece, the one Torso Up doubles */
+        /* Torso Up stacks additively: N torso-up pieces → chest counted N+1 times */
+        next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, body: beam[b].body || (lv === 1 ? piece : null), torsoMult: beam[b].torsoMult + (torsoUpOf(piece) > 0 ? 1 : 0), gender: beam[b].gender || pg, def: beam[b].def + piece.def });
       }
     }
     next.sort(function (x, y) {
@@ -463,6 +468,24 @@ function asbResultHTML(res, idx, st) {
     for (var ps = 0; ps < res.pieces[p2].skills.length; ps++) {
       var tr = res.pieces[p2].skills[ps].tree;
       totals[tr] = (totals[tr] || 0) + res.pieces[p2].skills[ps].pts;
+    }
+  }
+  /* Torso Up: the chest piece (slot 1 of the five) counts once extra per
+     torso-up piece worn — its skills AND the jewels socketed in it */
+  var torsoUps = 0;
+  for (var q2 = 0; q2 < res.pieces.length; q2++) {
+    if (q2 !== 1 && torsoUpOf(res.pieces[q2]) > 0) torsoUps++;
+  }
+  var chest = res.pieces.length > 1 ? res.pieces[1] : null;
+  if (chest && torsoUps) {
+    var chestJewels = res.fill.assign[1] || {};
+    for (var tq = 0; tq < torsoUps; tq++) {
+      for (var cs = 0; cs < chest.skills.length; cs++) totals[chest.skills[cs].tree] = (totals[chest.skills[cs].tree] || 0) + chest.skills[cs].pts;
+      for (var cj in chestJewels) {
+        var cjd = DB.byId('decorations', parseInt(cj, 10));
+        if (!cjd) continue;
+        for (var cjs = 0; cjs < cjd.skills.length; cjs++) totals[cjd.skills[cjs].tree] = (totals[cjd.skills[cjs].tree] || 0) + cjd.skills[cjs].pts * chestJewels[cj];
+      }
     }
   }
   for (var did in decoNames) {
@@ -594,8 +617,18 @@ function asbValidate(st, t) {
   if (st.talSkill) {
     if ((st.talPts || 0) > 14 || (st.talSlots || 0) > 3) {
       fatal.push({ ic: 'x', txt: 'Impossible talisman: no MH4U charm table rolls more than +14 points or more than 3 slots.' });
-    } else if ((st.talPts || 0) >= 10 && (st.talSlots || 0) >= 3) {
-      warn.push({ ic: 'info', txt: 'A +' + st.talPts + ' / 3-slot talisman is real but rare — points that high roll 3 slots only about one charm in eleven.' });
+    } else {
+      /* the real charm table: every tree rolls to its own cap (Kiranico's
+         talisman table — Attack/Expert reach +14, Handicraft stops at +6);
+         trees absent from the table never appear on any charm */
+      var c = ASB_CHARM_CAPS[st.talSkill];
+      if (c === undefined) {
+        warn.push({ ic: 'x', txt: esc(st.talSkill) + ' never rolls on any 4U talisman — that charm cannot exist. Pick a skill from the charm table (Attack, Expert, Handicraft…).' });
+      } else if ((st.talPts || 0) > c) {
+        warn.push({ ic: 'x', txt: 'No 4U talisman rolls ' + esc(st.talSkill) + ' above +' + c + ' — +' + (st.talPts || 0) + ' is impossible. The charm table caps this skill at +' + c + '.' });
+      } else if ((st.talPts || 0) >= Math.max(6, c - 2) && (st.talSlots || 0) >= 3) {
+        warn.push({ ic: 'info', txt: 'A +' + (st.talPts || 0) + ' / 3-slot ' + esc(st.talSkill) + ' charm is at the very top of the roll range — real, but expect a long Timeworn-charm grind.' });
+      }
     }
   }
 
@@ -682,7 +715,7 @@ Views.asbManual = function (view) {
             if (filter.q && a.name.toLowerCase().indexOf(filter.q) === -1) continue;
             h += '<li class="row" data-pid="' + a.id + '"><div class="r-ic"><img loading="lazy" decoding="async" src="' + armorIcon(a) + '"></div>' +
               '<div class="r-main"><div class="r-name">' + esc(a.name) + '</div>' +
-              '<div class="r-sub">' + a.skills.map(function (s) { return s.tree + ' +' + s.pts; }).join(' &middot; ') + '</div></div>' +
+              '<div class="r-sub">' + a.skills.map(function (s) { return s.tree + ' ' + (s.pts > 0 ? '+' : '') + s.pts; }).join(' &middot; ') + '</div></div>' +
               '<div class="r-side">Def ' + a.def + '<br>' + slotsDots(a.slots) + '</div></li>';
           }
           h += '</ul>';
@@ -778,7 +811,7 @@ Views.asbManual = function (view) {
             var icn = (it && it.icon) ? it.icon : 'Jewel-Purple.png';
             h += '<li class="row" data-did="' + d.id + '"><div class="r-ic"><img loading="lazy" decoding="async" src="icons_items/' + icn + '"></div>' +
               '<div class="r-main"><div class="r-name">' + esc(d.name) + '</div>' +
-              '<div class="r-sub">' + d.skills.map(function (s) { return s.tree + ' +' + s.pts; }).join(' &middot; ') + '</div></div>' +
+              '<div class="r-sub">' + d.skills.map(function (s) { return s.tree + ' ' + (s.pts > 0 ? '+' : '') + s.pts; }).join(' &middot; ') + '</div></div>' +
               '<div class="r-side">' + slotsDots(d.slots) + '</div></li>';
           }
           h += '</ul>';
@@ -815,15 +848,25 @@ Views.asbManual = function (view) {
       for (var x = 0; x < a.skills.length; x++) totals[a.skills[x].tree] = (totals[a.skills[x].tree] || 0) + a.skills[x].pts;
       }
       /* Torso Up: each Torso Up piece worn (Head/Arms/Waist/Legs) makes the
-         body's skill points count one extra time, exactly like the game */
+         body count one extra time — its skill points AND the jewels socketed
+         in it, exactly like the game doubling torso equipment */
       var body = s.body;
-      function torsoAgain() {
-        for (var y = 0; y < body.skills.length; y++) totals[body.skills[y].tree] = (totals[body.skills[y].tree] || 0) + body.skills[y].pts;
+      var torsoUps = 0;
+      if (body) {
+        if (s.head && torsoUpOf(s.head) > 0) torsoUps++;
+        if (s.arms && torsoUpOf(s.arms) > 0) torsoUps++;
+        if (s.waist && torsoUpOf(s.waist) > 0) torsoUps++;
+        if (s.legs && torsoUpOf(s.legs) > 0) torsoUps++;
       }
-      if (body && s.head && torsoUpOf(s.head) > 0) torsoAgain();
-      if (body && s.arms && torsoUpOf(s.arms) > 0) torsoAgain();
-      if (body && s.waist && torsoUpOf(s.waist) > 0) torsoAgain();
-      if (body && s.legs && torsoUpOf(s.legs) > 0) torsoAgain();
+      for (var t2 = 0; t2 < torsoUps; t2++) {
+        for (var y = 0; y < body.skills.length; y++) totals[body.skills[y].tree] = (totals[body.skills[y].tree] || 0) + body.skills[y].pts;
+        for (var bd in s.decos) {
+          if (bd.indexOf('body_') !== 0) continue;
+          var d0 = s.decos[bd];
+          if (!d0) continue;
+          for (var ds0 = 0; ds0 < d0.skills.length; ds0++) totals[d0.skills[ds0].tree] = (totals[d0.skills[ds0].tree] || 0) + d0.skills[ds0].pts;
+        }
+      }
       for (var dk in s.decos) {
         var d = s.decos[dk];
         if (!d) continue;
@@ -866,7 +909,7 @@ Views.asbManual = function (view) {
         h += '<div class="asb-slot"><div class="asb-h"><span class="asb-l">' + label + '</span></div>';
         if (a) {
           h += '<button class="asb-pick" data-slot="' + key + '" style="border-style:solid;color:#eeddc2">' + esc(a.name) + '</button>' +
-            '<div class="asb-skill"><span class="sk-t muted">' + a.skills.map(function (s) { return s.tree + ' +' + s.pts; }).join(', ') + '</span><span class="muted small">' + slotsDots(a.slots) + '</span></div>';
+            '<div class="asb-skill"><span class="sk-t muted">' + a.skills.map(function (s) { return s.tree + ' ' + (s.pts > 0 ? '+' : '') + s.pts; }).join(', ') + '</span><span class="muted small">' + slotsDots(a.slots) + '</span></div>';
         } else {
           h += '<button class="asb-pick" data-slot="' + key + '">' + icon('plus') + ' Choose ' + label + '</button>';
         }

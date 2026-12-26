@@ -4,6 +4,8 @@ app tree is modified. Usage: python3 scripts/e2e_server.py [port]"""
 import http.server
 import json
 import os
+import re
+import time
 import socketserver
 import sys
 import urllib.parse
@@ -34,6 +36,40 @@ function mark(name) {
   window.__e2eFlush();
 }
 var FX = window.__FIXTURE;
+/* reshape the fixture to the folder shape under test:
+   port  = khorne-ports/MH4U with the full sdmc/... tree inside
+   bare  = the data/00000001 folder itself (system + user1 loose)
+   sdmc  = the sdmc folder picked directly */
+(function () {
+  var layout = new URLSearchParams(location.search).get('layout') || 'port';
+  var SLOT = 'sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/00126300/data/00000001';
+  if (layout === 'jp') {
+    window.__e2eJp = true;
+    var JP = FX.jpSlot;   /* already the data folder path */
+    FX.files = FX.files.filter(function (f) {
+      return f.p === 'mh4u-in-use.txt' || f.p === 'config.json' || f.p.indexOf(JP + '/') === 0;
+    }).map(function (f) {
+      return { p: f.p, s: f.p === JP + '/user1' ? 81336 : f.s, m: f.m };
+    });
+  } else if (layout === 'junk') {
+    FX.root = '/storage/emulated/0/Downloads';
+    FX.files = [{ p: 'readme.txt', s: 120, m: 1 }, { p: 'photo.jpg', s: 900000, m: 1 }, { p: 'backup.zip', s: 5400000, m: 1 }];
+  } else if (layout === 'bare') {
+    FX.root = '/storage/emulated/0/data/00000001';
+    FX.files = FX.files.map(function (f) {
+      var n = { p: f.p.split('/').pop(), s: f.s, m: f.m };
+      if (!/^(system|user[123]|mh4u-in-use\.txt|config\.json)$/.test(n.p)) n.p = null;
+      return n;
+    }).filter(Boolean);
+  } else if (layout === 'sdmc') {
+    FX.root = '/storage/emulated/0/sdmc';
+    FX.files = FX.files.map(function (f) {
+      if (f.p.indexOf(SLOT + '/') === 0) return { p: f.p.slice('sdmc/'.length), s: f.s, m: f.m };
+      return null;
+    }).filter(Boolean);
+  }
+  window.__e2eLayout = layout;
+})();
 window.MHNative = {
   getSaveMode: function () {
     mark('getSaveMode');
@@ -44,10 +80,10 @@ window.MHNative = {
     return JSON.stringify(FX.files);
   },
   readFileBase64Direct: function (root, p) {
-    mark('read:' + p.split('/').pop() + '(' + (p.endsWith('user1') ? '81408B' : 'small') + ')');
+    mark('read:' + p.split('/').pop() + '(' + (p.endsWith('user1') ? (window.__e2eJp && /0011d700/.test(p) ? '81336B' : '81408B') : 'small') + ')');
     var t = performance.now();
     var b64 = '';
-    if (/user1$/.test(p)) b64 = FX.user1;
+    if (/user1$/.test(p)) b64 = (window.__e2eJp && /0011d700/.test(p)) ? (FX.user1jp || FX.user1) : FX.user1;
     else if (/mh4u-in-use\.txt$/.test(p)) b64 = btoa(FX.inUse);
     else if (/system$/.test(p)) b64 = '';
     window.__e2e.calls.push({ n: 'read-done', t: Math.round(performance.now() - window.__e2e.t0),
@@ -61,9 +97,10 @@ window.MHNative = {
     return JSON.stringify(JSON.parse(pj).map(function (p) { return byPath[p] || { p: p, s: 0, m: 0 }; }));
   },
   setDirectRoot: function (p) { mark('setDirectRoot'); return true; },
-  clearDirectRoot: function () {},
-  scanAsync: function () { mark('scanAsync'); },
-  rescanAsync: function () { mark('rescanAsync'); },
+  clearDirectRoot: function () { mark('clearDirectRoot'); },
+  forgetFolder: function () { mark('forgetFolder'); },
+  scanAsync: function () { mark('scanAsync'); setTimeout(function () { MHSave._onScan(JSON.stringify([FX.root])); }, 5); },
+  rescanAsync: function () { mark('rescanAsync'); setTimeout(function () { MHSave._onScan(JSON.stringify([FX.root])); }, 5); },
   pickFolder: function () { mark('pickFolder'); },
   requestAllFiles: function () { mark('requestAllFiles'); },
   allFilesAccess: function () { return true; },
@@ -94,6 +131,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def _send(self, body, ctype):
         self.send_response(200)
+        self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
@@ -109,6 +147,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             idx = html.find('<script')
             html = html[:idx] + shim_tag + '\n  ' + html[idx:]
             html = html.replace('</body>', '<div id="e2e-stats" style="display:none"></div></body>')
+            # cache-bust every script+css so a rebuilt app always loads fresh
+            bust = str(int(time.time()))
+            html = re.sub(r'(src|href)="(js/|css/)([^"]+)"', r'\1="\2\3?v=' + bust + '"', html)
             self._send(html.encode('utf-8'), 'text/html; charset=utf-8')
         elif path == '/e2e_shim.js':
             with open('/tmp/e2e/fixture.json', encoding='utf-8') as f:

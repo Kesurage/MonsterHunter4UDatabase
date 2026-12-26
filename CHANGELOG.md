@@ -1,6 +1,17 @@
 # Changelog
 # Changelog
 
+## Update 11 (MH4U Database 3.0)
+
+- **Fixed: Torso Up was doubling the wrong piece — the HEAD, not the chest.** Every set containing a Torso Up piece computed the wrong skill points. The chest now counts one extra time per Torso Up piece worn (two pieces → chest x3), including the jewels socketed in it, in the Set Search cards, the Manual Build tally and the Build Review. Verified: Black Belt (2 Torso Up pieces) shows Handicraft +10 / Ranger +10 / Hunger -10 — the same values the game shows.
+- **Fixed: 41 event pieces had NO skill points at all.** All 40 GX pieces (GX Esurient, GX Hunter's, GX Tempest, GX Welkin, GX Fatalis, GX Diabolos…) and Amplifeathers carried empty skill lists in the database, so the builder treated them as blank stat-sticks — worse, several are Torso Up carriers. All 41 were re-pulled from Kiranico piece pages with real skills, defenses, resistances and slots (e.g. GX Hunter's Cuisses: Evade Dist +6 / Protection -4; GX Esurient Casque: Tenderizer +3 / Carving +4 / Fate +4 / Expert -4). Only the five Chakra pieces remain skill-less — they genuinely have none.
+- **Fixed: 6 Varia Suit records were wholesale fabrications** (defense 116/69, fake Status Res/Hunger skills, wrong slots). The real Metroid collaboration gear is now in: Visor 88 def / 3 slots / any hunter type, Armor 88 def / 0 slots / Blademaster, Scope & Barrier (gunner) 47 def, Leg Guards 88 def, plus correct skills from the event set (Destroyer, Constitutn, Brawn, Guts, Unshakable, Elemental). Also corrected Helm/Cap/Greaves/Leggings of Anat and of Rage (0 slots, not 1-3) and Genprey Cap (2 slots, not 1).
+- **New: real charm-table validation.** The 4U talisman generator rolls each skill to its own cap — Attack/Expert top out at +14, Handicraft at +6, Sharpness at +8, and many trees never appear on charms at all. The builder now carries the full 135-tree cap table (from Kiranico's talisman data): a +8 Handicraft charm is flagged impossible, a Torso Up charm is flagged as never rolling, and near-cap 3-slot charms get a "top of the roll range" note.
+- **Fixed: Expert tree was missing the Critical Eye +4 tier (+25 pts).** Cross-checked 19 skill trees against Kiranico tier-by-tier; all others matched exactly.
+- **Verified clean:** every jewel in the database (289/289) matches Kiranico's jewel list exactly — skill points, negatives and slot costs; the "+-2" sign glitch was also stamped out in the manual build's piece, deco and picker rows.
+
+# Changelog
+
 ## Update 10 (MH4U Database 3.0)
 
 - **Fixed: the builder recommended builds that cannot exist in-game.** The Set Search could put Male-only and Female-only armor pieces in one set — a set no hunter can wear. Every set is now built by one hunter of one gender (verified: 0 mixed sets across Attack/Handicraft, Guard/Hearing, Status/Poison and Gunner-Female searches). Each result card now shows a **Worn by** line: BLADEMASTER / GUNNER / ANY HUNTER, plus MALE/FEMALE HUNTER for gender-locked sets.
