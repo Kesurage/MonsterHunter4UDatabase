@@ -289,8 +289,9 @@ Views.quests = function (view) {
     var listEl = document.getElementById('q-list');
 
     /* the shared filter bar: rank tier + quest type, multi-select, per hub */
+    /* Caravan 1-6 stars are still low rank; the guild hall splits at 3 and 7 */
     function qTier(q) {
-      if (q.hub === 'Caravan') return (q.stars || 1) <= 5 ? 'lr' : 'hr';
+      if (q.hub === 'Caravan') return (q.stars || 1) <= 6 ? 'lr' : 'hr';
       if (q.hub === 'Guild') return (q.stars || 1) <= 3 ? 'lr' : ((q.stars || 1) <= 7 ? 'hr' : 'g');
       return 'ev';
     }
@@ -322,7 +323,7 @@ Views.quests = function (view) {
     var fq = Filters.bind(view, qCfg, function () { render(); });
 
     function rankLabel(hub, stars) {
-      if (hub === 'Caravan') return stars <= 5 ? 'Low Rank' : 'High Rank';
+      if (hub === 'Caravan') return stars <= 6 ? 'Low Rank' : 'High Rank';
       if (hub === 'Guild') return stars <= 3 ? 'Low Rank (HR1-3)' : (stars <= 7 ? 'High Rank (HR4-7)' : 'G Rank');
       return 'Event';
     }
@@ -507,14 +508,16 @@ Views.quest = function (view, id) {
   h += '</div>';
 
   if (q.mons.length) {
-    h += '<div class="card"><div class="card-title">' + icon('claw') + 'Monsters</div><ul class="row-list">';
+    h += '<div class="card"><div class="card-title">' + icon('claw') + 'Monsters</div>' +
+      '<div class="hint" style="margin:-4px 0 6px">A number after a name is how many of that monster the quest fields. Unstable monsters are visitors that may or may not show up.</div><ul class="row-list">';
     for (var mm = 0; mm < q.mons.length; mm++) {
       var mst = DB.byId('monsters', q.mons[mm].id);
       if (!mst) continue;
+      var many = q.mons[mm].n > 1 ? ' <span class="muted">&times;' + q.mons[mm].n + '</span>' : '';
       h += '<li class="row" data-go="#/monster/' + mst.id + '">' +
         slotImg(monsterIcon(mst), '', 'claw') +
-        '<div class="r-main"><div class="r-name">' + esc(mst.name) + '</div>' +
-        '<div class="r-sub">' + esc(mst.type) + '</div></div>' +
+        '<div class="r-main"><div class="r-name">' + esc(mst.name) + many + '</div>' +
+        '<div class="r-sub">' + esc(mst.type) + (mst.cls === 'Minion' ? ' &middot; Small' : '') + '</div></div>' +
         (q.mons[mm].uns === 'yes' ? '<span class="badge unstable">Unstable</span>' : '') + '<span class="r-arrow">\u25B6</span></li>';
     }
     h += '</ul></div>';
@@ -528,11 +531,12 @@ Views.quest = function (view, id) {
       if (!slots[s]) slots[s] = [];
       slots[s].push(q.rew[r]);
     }
-    var order = ['A', 'B'];
+    var order = ['A', 'B', 'Sub'];
+    var slotName = { A: 'Main Rewards \u2014 Slot A', B: 'Main Rewards \u2014 Slot B', Sub: 'Sub-goal Rewards' };
     for (var so = 0; so < order.length; so++) {
       var list = slots[order[so]];
       if (!list) continue;
-      h += '<div class="section-h" style="margin:8px 0 6px">SLOT ' + order[so] + '<span class="section-h-line"></span></div>' +
+      h += '<div class="section-h" style="margin:8px 0 6px">' + slotName[order[so]] + '<span class="section-h-line"></span></div>' +
         '<div class="tbl-wrap"><table class="tbl"><tr><th>Item</th><th class="num">%</th><th class="num">Stack</th></tr>';
       list.sort(function (a, b) { return b.p - a.p; });
       for (var l = 0; l < list.length; l++) {
@@ -541,6 +545,19 @@ Views.quest = function (view, id) {
       h += '</table></div>';
     }
     h += '</div>';
+  }
+
+  /* what the supply box hands out at the start of the quest */
+  if (q.box && q.box.length) {
+    h += '<div class="card"><div class="card-title">' + icon('pot') + 'Quest Box</div>' +
+      '<div class="hint" style="margin:-4px 0 6px">Supplies in the box at the start. Each hunter takes their own.</div><ul class="row-list">';
+    for (var bx = 0; bx < q.box.length; bx++) {
+      var bi = DB.byId('items', q.box[bx].item);
+      h += '<li class="row" data-go="#/item/' + q.box[bx].item + '">' + slotImg(bi ? itemIcon(bi) : null, '', 'pot') +
+        '<div class="r-main"><div class="r-name">' + (bi ? esc(bi.name) : 'Item ' + q.box[bx].item) + '</div></div>' +
+        '<div class="r-side"><span class="badge">&times;' + q.box[bx].qty + '</span></div><span class="r-arrow">\u25B6</span></li>';
+    }
+    h += '</ul></div>';
   }
 
   if (q.pre.length) {

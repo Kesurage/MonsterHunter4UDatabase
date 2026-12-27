@@ -42,11 +42,12 @@ function negTierFor(treeName, total) {
   ASB_TREES = ASB_TREES || (function () { var m = {}, t = DB._vals.skills; for (var i = 0; i < t.length; i++) m[t[i].name] = t[i]; return m; })();
   var tr = ASB_TREES[treeName];
   if (!tr) return null;
-  /* a negative tier p fires only when the total falls TO p (total <= p);
-     the mildest one reached is the one closest to zero */
+  /* a negative tier fires when the total falls TO its points (total <= p);
+     when several are reached the game shows the deepest one (Attack -15 is
+     Attack Down (M), not (S)) — the tiers are stored most-negative first */
   var worst = null;
   for (var i = 0; i < tr.sk.length; i++) {
-    if (tr.sk[i].pts < 0 && total <= tr.sk[i].pts) worst = tr.sk[i];
+    if (tr.sk[i].pts < 0 && total <= tr.sk[i].pts) { worst = tr.sk[i]; break; }
   }
   return worst;
 }
@@ -119,7 +120,8 @@ Views.asb = function (view, params) {
       '<select id="as-tsk" style="-webkit-flex:2;flex:2;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px"><option value="">— none —</option>' +
       (function () { var o = ''; for (var i = 0; i < trees.length; i++) o += '<option value="' + esc(trees[i].name) + '"' + (trees[i].name === st.talSkill ? ' selected' : '') + '>' + esc(trees[i].name) + '</option>'; return o; })() + '</select>' +
       '<input id="as-tp" type="number" min="0" max="14" value="' + st.talPts + '" style="-webkit-flex:1;flex:1;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px" title="points">' +
-      '<input id="as-tsl" type="number" min="0" max="3" value="' + st.talSlots + '" style="-webkit-flex:1;flex:1;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px" title="slots"></div>';
+      '<input id="as-tsl" type="number" min="0" max="3" value="' + st.talSlots + '" style="-webkit-flex:1;flex:1;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px" title="slots"></div>' +
+      '<div class="hint" id="as-tcap" style="margin-top:4px"></div>';
     h += '<div class="kv" style="margin-top:8px"><div class="k">Jewel filter</div><div class="v">' +
       '<span class="chip small' + (st.legal ? ' active' : '') + '" id="as-legal">' + (st.legal ? 'LEGAL ONLY (craftable)' : 'ALL JEWELS (incl. relic-only)') + '</span></div></div>';
     h += '<div class="hint" style="margin-top:6px">Legal = craftable jewels only. Relic-only jewels (Honed, Cutting, Calm, Avid\u2026 87 in all) exist on Guild Quest relic gear and can never be crafted or removed — they stay excluded unless you flip the filter.</div></div>';
@@ -152,7 +154,17 @@ Views.asb = function (view, params) {
     };
     document.getElementById('as-s1').onchange = function () { st.s1 = this.value; MH.save(); };
     document.getElementById('as-s2').onchange = function () { st.s2 = this.value; MH.save(); };
-    document.getElementById('as-tsk').onchange = function () { st.talSkill = this.value; MH.save(); };
+    function talCapUI() {
+      var sel = document.getElementById('as-tsk'), inp = document.getElementById('as-tp'), note = document.getElementById('as-tcap');
+      var cap = sel.value ? ASB_CHARM_CAPS[sel.value] : undefined;
+      if (sel.value && cap === undefined) note.textContent = sel.value + ' never rolls on a 4U talisman.';
+      else if (cap !== undefined) note.textContent = 'Charm table: ' + sel.value + ' rolls up to +' + cap + '.';
+      else note.textContent = 'Max roll depends on the skill (Attack and Expert reach +14, Handicraft +6).';
+      inp.max = cap === undefined ? 14 : cap;
+      if (cap !== undefined && parseInt(inp.value, 10) > cap) inp.value = cap;
+    }
+    document.getElementById('as-tsk').onchange = function () { st.talSkill = this.value; if (st.talPts > (ASB_CHARM_CAPS[st.talSkill] || 14)) st.talPts = ASB_CHARM_CAPS[st.talSkill] || 14; MH.save(); talCapUI(); };
+    talCapUI();
     document.getElementById('as-tp').onchange = function () { st.talPts = parseInt(this.value, 10) || 0; MH.save(); };
     document.getElementById('as-tsl').onchange = function () { st.talSlots = parseInt(this.value, 10) || 0; MH.save(); };
 
@@ -177,7 +189,23 @@ Views.asb = function (view, params) {
         }
       }
       var t0 = Date.now();
-      var res = asbSearchSolve(st);
+      /* a talisman above its tree's roll cap cannot exist, so the solver must
+         not build sets around one — search with the cap instead and say so */
+      var talNote = '';
+      if (st.talSkill && (st.talPts || 0) > 0) {
+        var cap = ASB_CHARM_CAPS[st.talSkill];
+        if (cap === undefined) {
+          document.getElementById('as-out').innerHTML = '<div class="card"><div class="hint">' + esc(st.talSkill) + ' never rolls on any 4U talisman, so no real charm carries it. Pick a skill from the charm table or clear the talisman.</div></div>';
+          return;
+        }
+        if (st.talPts > cap) {
+          talNote = '<div class="card hint">No 4U talisman rolls ' + esc(st.talSkill) + ' above +' + cap + ' — the search used +' + cap + '.</div>';
+        }
+      }
+      var search = {};
+      for (var sk5 in st) search[sk5] = st[sk5];
+      if (search.talSkill && ASB_CHARM_CAPS[search.talSkill] !== undefined) search.talPts = Math.min(search.talPts, ASB_CHARM_CAPS[search.talSkill]);
+      var res = asbSearchSolve(search);
       var ms = Date.now() - t0;
       var out = document.getElementById('as-out');
       /* pool line: which slice of the armory the solver actually combed */
@@ -194,11 +222,11 @@ Views.asb = function (view, params) {
       }
       var poolLine = '<div class="card hint" style="text-align:center">Combed <b>' + pool + '</b> of ' + armor.length + ' armor pieces (hunter type, progress and gender applied).</div>';
       if (!res.length) {
-        out.innerHTML = poolLine + '<div class="card"><div class="hint">No set reaches those skills with these options in ' + ms + ' ms. Loosen the progress gate or the talisman, or try a different skill pair.</div></div>';
+        out.innerHTML = poolLine + talNote + '<div class="card"><div class="hint">No set reaches those skills with these options in ' + ms + ' ms. Loosen the progress gate or the talisman, or try a different skill pair.</div></div>';
         return;
       }
-      var h2 = poolLine + '<div class="section-h">' + icon('trophy') + res.length + ' Sets Found (' + ms + ' ms)<span class="section-h-line"></span></div>';
-      for (var i = 0; i < res.length; i++) h2 += asbResultHTML(res[i], i, st);
+      var h2 = poolLine + talNote + '<div class="section-h">' + icon('trophy') + res.length + ' Sets Found (' + ms + ' ms)<span class="section-h-line"></span></div>';
+      for (var i = 0; i < res.length; i++) h2 += asbResultHTML(res[i], i, search);
       out.innerHTML = h2;
       var saves = out.querySelectorAll('[data-saveres]');
       for (var s = 0; s < saves.length; s++) {
@@ -235,11 +263,53 @@ function asbJewelPools(skills, legalOnly) {
   return pools;
 }
 
+/* the set's skill points from its five pieces alone, with every Torso Up piece
+   counting the chest one extra time (shared by the solver and the result card) */
+function asbPieceTotals(set) {
+  var totals = {};
+  var torsoUps = 0;
+  for (var q = 0; q < set.pieces.length; q++) {
+    if (q !== 1 && torsoUpOf(set.pieces[q]) > 0) torsoUps++;
+  }
+  for (var p = 0; p < set.pieces.length; p++) {
+    var piece = set.pieces[p];
+    var times = (p === 1 ? 1 + torsoUps : 1);
+    for (var s = 0; s < piece.skills.length; s++) {
+      totals[piece.skills[s].tree] = (totals[piece.skills[s].tree] || 0) + piece.skills[s].pts * times;
+    }
+  }
+  return totals;
+}
+
 /* greedy jewel fill: returns per-location jewel assignment or null if the
-   deficit can't be covered */
-function asbFillJewels(deficits, bins, pools) {
+   deficit can't be covered. baseTotals are the points the set already has;
+   jewels that would switch on a negative skill are skipped unless nothing
+   else covers the deficit (lenient). bins[i].mult is 2+ for a chest that
+   Torso Up doubles, so the fill knows the real value of a chest jewel. */
+function asbFillJewels(deficits, bins, pools, baseTotals, lenient) {
   var free = bins.map(function (b) { return b.cap; });
   var assign = bins.map(function () { return {}; });
+  var totals = {};
+  for (var k in (baseTotals || {})) totals[k] = baseTotals[k];
+  function harms(jewel, mult) {
+    if (lenient) return false;
+    for (var s = 0; s < jewel.d.skills.length; s++) {
+      var tr = jewel.d.skills[s].tree, p = jewel.d.skills[s].pts * mult;
+      if (p >= 0) continue;
+      var before = totals[tr] || 0;
+      if (!negTierFor(tr, before) && negTierFor(tr, before + p)) return true;
+    }
+    return false;
+  }
+  function add(jewel, mult) {
+    for (var s = 0; s < jewel.d.skills.length; s++) {
+      var tr2 = jewel.d.skills[s].tree, p2 = jewel.d.skills[s].pts * mult;
+      totals[tr2] = (totals[tr2] || 0) + p2;
+      /* a jewel's side effect on the OTHER target counts too: a Handicraft
+         jewel that costs Sharpness -1 must not leave Sharpness at +9 */
+      if (deficits[tr2] !== undefined && p2 < 0) deficits[tr2] -= p2;
+    }
+  }
   for (var guard = 0; guard < 60; guard++) {
     var worst = -1, worstVal = 0;
     for (var d in deficits) {
@@ -249,19 +319,21 @@ function asbFillJewels(deficits, bins, pools) {
     var pool = pools[worst];
     var placed = false;
     if (pool) {
-      for (var j = 0; j < pool.length; j++) {
+      for (var j = 0; j < pool.length && !placed; j++) {
         var jewel = pool[j];
         for (var b = 0; b < bins.length; b++) {
-          if (free[b] >= jewel.slots) {
+          var mult = bins[b].mult || 1;
+          if (free[b] >= jewel.slots && !harms(jewel, mult)) {
             free[b] -= jewel.slots;
             var key = jewel.d.id;
             assign[b][key] = (assign[b][key] || 0) + 1;
-            deficits[worst] -= jewel.pts;
+            deficits[worst] -= jewel.pts * mult;
+            add(jewel, mult);
+            if (deficits[worst] < 0) deficits[worst] = 0;
             placed = true;
             break;
           }
         }
-        if (placed) break;
       }
     }
     if (!placed) return null;
@@ -326,7 +398,7 @@ function asbSearchSolve(st) {
     lists.push(pool);
   }
 
-  var beam = [{ pieces: [], pts: {}, torsoMult: 1, gender: null, def: 0 }];
+  var beam = [{ pieces: [], pts: {}, torsoMult: 1, gender: null, ht: null, def: 0 }];
   for (var lv = 0; lv < 5; lv++) {
     var next = [];
     for (var b = 0; b < beam.length; b++) {
@@ -336,6 +408,11 @@ function asbSearchSolve(st) {
            sides — a real hunter cannot wear Male-only AND Female-only gear */
         var pg = piece.gender === 'Male' || piece.gender === 'Female' ? piece.gender : null;
         if (pg && beam[b].gender && beam[b].gender !== pg) continue;
+        /* same rule for the hunter type: with BOTH selected a set is built
+           either from Blade-only or from Gunner-only pieces, never both — a
+           hunter is one or the other, whatever weapon they end up holding */
+        var ph = piece.ht === 'Blade' || piece.ht === 'Gunner' ? piece.ht : null;
+        if (ph && beam[b].ht && beam[b].ht !== ph) continue;
         var pts = {};
         for (var sk = 0; sk < skills.length; sk++) {
           pts[skills[sk]] = (beam[b].pts[skills[sk]] || 0) + skillPts(piece, skills[sk]);
@@ -343,7 +420,7 @@ function asbSearchSolve(st) {
         /* the slots are ordered Head, Body, Arms, Waist, Legs — lv 1 is the
            BODY piece, the one Torso Up doubles */
         /* Torso Up stacks additively: N torso-up pieces → chest counted N+1 times */
-        next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, body: beam[b].body || (lv === 1 ? piece : null), torsoMult: beam[b].torsoMult + (torsoUpOf(piece) > 0 ? 1 : 0), gender: beam[b].gender || pg, def: beam[b].def + piece.def });
+        next.push({ pieces: beam[b].pieces.concat([piece]), pts: pts, body: beam[b].body || (lv === 1 ? piece : null), torsoMult: beam[b].torsoMult + (torsoUpOf(piece) > 0 ? 1 : 0), gender: beam[b].gender || pg, ht: beam[b].ht || ph, def: beam[b].def + piece.def });
       }
     }
     next.sort(function (x, y) {
@@ -357,6 +434,7 @@ function asbSearchSolve(st) {
   }
 
   var results = [];
+  var fallback = [];
   var seenKey = {};
   for (var r = 0; r < beam.length && results.length < 40; r++) {
     var set = beam[r];
@@ -372,13 +450,30 @@ function asbSearchSolve(st) {
     var anyNeed = false;
     for (var s4 in deficits) if (deficits[s4] > 0) anyNeed = true;
     var bins = [];
-    for (var s5 = 0; s5 < set.pieces.length; s5++) bins.push({ label: ASB_SLOT_NAME[set.pieces[s5].slot], cap: set.pieces[s5].slots || 0 });
-    if (st.talSlots) bins.push({ label: 'Talisman', cap: st.talSlots });
-    if (st.wslots) bins.push({ label: 'Weapon', cap: st.wslots });
+    for (var s5 = 0; s5 < set.pieces.length; s5++) {
+      /* jewels in a chest that Torso Up doubles are worth double too */
+      bins.push({ label: ASB_SLOT_NAME[set.pieces[s5].slot], cap: set.pieces[s5].slots || 0, mult: s5 === 1 ? set.torsoMult : 1 });
+    }
+    if (st.talSlots) bins.push({ label: 'Talisman', cap: st.talSlots, mult: 1 });
+    if (st.wslots) bins.push({ label: 'Weapon', cap: st.wslots, mult: 1 });
+    var base = asbPieceTotals(set);
+    if (st.talSkill && st.talPts) base[st.talSkill] = (base[st.talSkill] || 0) + st.talPts;
     var fill = null;
-    if (anyNeed) fill = asbFillJewels(deficits, bins, pools);
-    else fill = { assign: bins.map(function () { return {}; }) };
-    if (!fill) continue;
+    if (anyNeed) {
+      /* the fill works on its own copy: a failed strict attempt leaves the
+         deficits partly paid and must not shrink the fallback attempt */
+      var needCopy = {}, dk = 0;
+      for (dk in deficits) needCopy[dk] = deficits[dk];
+      fill = asbFillJewels(needCopy, bins, pools, base, false);
+      if (!fill) {
+        /* nothing covers the deficit without switching on a negative skill:
+           keep this set as a fallback — it is only shown when too few clean
+           sets exist, and its card lists every negative it switches on */
+        var loose = asbFillJewels(deficits, bins, pools, base, true);
+        if (loose && fallback.length < 40) fallback.push({ pieces: set.pieces, def: set.def, fill: loose, bins: bins, skills: skills, tal: st });
+        continue;
+      }
+    } else fill = { assign: bins.map(function () { return {}; }) };
 
     var key = set.pieces.map(function (p) { return p.id; }).join('-');
     if (seenKey[key]) continue;
@@ -391,6 +486,21 @@ function asbSearchSolve(st) {
     results.push({ pieces: set.pieces, def: set.def, fill: fill, bins: bins, skills: skills, pts: ptsOut, tal: st });
   }
   results.sort(function (x, y) { return y.def - x.def; });
+  if (results.length < 12 && fallback.length) {
+    for (var f = 0; f < fallback.length && results.length < 12; f++) {
+      var fk = fallback[f].pieces.map(function (p) { return p.id; }).join('-');
+      if (seenKey[fk]) continue;
+      seenKey[fk] = 1;
+      var ft = fallback[f].tal, fpts = {};
+      for (var fs = 0; fs < fallback[f].skills.length; fs++) {
+        fpts[fallback[f].skills[fs]] = (asbPieceTotals(fallback[f])[fallback[f].skills[fs]] || 0) + (ft.talSkill === fallback[f].skills[fs] ? ft.talPts : 0);
+      }
+      fallback[f].pts = fpts;
+      fallback[f].loose = 1;
+      results.push(fallback[f]);
+    }
+  }
+  results.sort(function (x, y) { return (x.loose || 0) - (y.loose || 0) || y.def - x.def; });
   return results.slice(0, 12);
 }
 
@@ -406,7 +516,7 @@ function binList(bin) {
 
 function asbResultHTML(res, idx, st) {
   var h = '<div class="card"><div class="card-title">' + icon('shield') + 'Set ' + (idx + 1) +
-    ' <span class="badge hr">Def ' + res.def + '</span></div>';
+    ' <span class="badge hr">Def ' + res.def + '</span>' + (res.loose ? ' <span class="badge urgent">negative skill</span>' : '') + '</div>';
 
   var decoNames = {};
   for (var b = 0; b < res.fill.assign.length; b++) {
@@ -425,7 +535,7 @@ function asbResultHTML(res, idx, st) {
     else if (wp.gender === 'Female') wear.female = 1;
   }
   var wearBits = [];
-  if (wear.blade && wear.gunner) wearBits.push('ANY HUNTER');
+  if (wear.blade && wear.gunner) wearBits.push('BLADEMASTER OR GUNNER');
   else if (wear.blade) wearBits.push('BLADEMASTER');
   else if (wear.gunner) wearBits.push('GUNNER');
   else if (res.pieces.length) wearBits.push('ANY HUNTER');
@@ -463,24 +573,15 @@ function asbResultHTML(res, idx, st) {
 
   /* full net tally, every tree the set touches — including jewel NEGATIVES:
      e.g. an Attack Jewel 1 costs Defense -1, and the card must show it */
-  var totals = {};
-  for (var p2 = 0; p2 < res.pieces.length; p2++) {
-    for (var ps = 0; ps < res.pieces[p2].skills.length; ps++) {
-      var tr = res.pieces[p2].skills[ps].tree;
-      totals[tr] = (totals[tr] || 0) + res.pieces[p2].skills[ps].pts;
-    }
-  }
-  /* Torso Up: the chest piece (slot 1 of the five) counts once extra per
-     torso-up piece worn — its skills AND the jewels socketed in it */
+  var totals = asbPieceTotals(res);
+  /* the jewels socketed in that chest are doubled as well */
   var torsoUps = 0;
   for (var q2 = 0; q2 < res.pieces.length; q2++) {
     if (q2 !== 1 && torsoUpOf(res.pieces[q2]) > 0) torsoUps++;
   }
-  var chest = res.pieces.length > 1 ? res.pieces[1] : null;
-  if (chest && torsoUps) {
-    var chestJewels = res.fill.assign[1] || {};
+  var chestJewels = torsoUps && res.fill.assign.length > 1 ? res.fill.assign[1] : null;
+  if (chestJewels) {
     for (var tq = 0; tq < torsoUps; tq++) {
-      for (var cs = 0; cs < chest.skills.length; cs++) totals[chest.skills[cs].tree] = (totals[chest.skills[cs].tree] || 0) + chest.skills[cs].pts;
       for (var cj in chestJewels) {
         var cjd = DB.byId('decorations', parseInt(cj, 10));
         if (!cjd) continue;
@@ -498,12 +599,14 @@ function asbResultHTML(res, idx, st) {
   var treeByName2 = {};
   var allTrees = DB._vals.skills;
   for (var at = 0; at < allTrees.length; at++) treeByName2[allTrees[at].name] = allTrees[at];
-  var act = [];
+  var act = [], negAct = [];
   for (var tn in totals) {
     var actTier = tierFor(tn, totals[tn]);
-    act.push(esc(tn) + ' <span class="gold">' + ptsLabel(totals[tn]) + (actTier ? ' \u2192 ' + esc(actTier.name) : '') + '</span>');
+    if (totals[tn] < 0 && actTier) negAct.push(esc(actTier.name) + ' (' + esc(tn) + ' ' + totals[tn] + ')');
+    act.push(esc(tn) + ' <span class="' + (totals[tn] < 0 ? 'urgent' : 'gold') + '">' + ptsLabel(totals[tn]) + (actTier ? ' \u2192 ' + esc(actTier.name) : '') + '</span>');
   }
   h += '<div class="kv" style="margin-top:8px"><div class="k">Activated</div><div class="v">' + act.join(' \u00B7 ') + '</div></div>';
+  if (negAct.length) h += '<div class="kv"><div class="k urgent">' + icon('spark') + '</div><div class="v urgent">Side effect: the jewels on this set switch on ' + negAct.join(', ') + '.</div></div>';
   h += '<button class="btn" data-saveres="' + idx + '" style="width:100%;margin-top:10px">' + icon('star') + ' SAVE TO BUILDER</button></div>';
   return h;
 }
@@ -566,13 +669,18 @@ function asbValidate(st, t) {
   for (var k in ASB_SLOT_NAME) {
     var a = st[k];
     if (!a) continue;
-    if (a.ht === 'Gunner') gunnerPieces++;
-    else if (a.ht === 'Blade') bladePieces++;
-    if (need && a.ht !== 'Both' && a.ht !== need) {
-      fatal.push({ ic: 'x', txt: esc(a.name) + ' is ' + a.ht + '-only armor — it cannot be worn with a ' + esc(weapon.type) + '.' });
+    var aht = a.ht === 'Gunner' || a.ht === 'Blade' ? a.ht : 'Both';
+    if (aht === 'Gunner') gunnerPieces++;
+    else if (aht === 'Blade') bladePieces++;
+    if (need && aht !== 'Both' && aht !== need) {
+      fatal.push({ ic: 'x', txt: esc(a.name) + ' is ' + aht + '-only armor — it cannot be worn with a ' + esc(weapon.type) + '.' });
     }
   }
-  if (!need && (gunnerPieces || bladePieces)) {
+  /* Blade-only and Gunner-only pieces in one set fit no hunter at all, with
+     or without a weapon — the game keeps the two wardrobes apart */
+  if (gunnerPieces && bladePieces) {
+    fatal.push({ ic: 'x', txt: 'Mixed hunter types: ' + bladePieces + ' Blademaster-only and ' + gunnerPieces + ' Gunner-only piece(s). One hunter wears one type of armor only.' });
+  } else if (!need && (gunnerPieces || bladePieces)) {
     warn.push({ ic: 'info', txt: 'No weapon chosen — remember ' + (gunnerPieces ? 'Gunner' : 'Blademaster') + ' armor only pairs with its own weapon class.' });
   }
 
@@ -623,9 +731,9 @@ function asbValidate(st, t) {
          trees absent from the table never appear on any charm */
       var c = ASB_CHARM_CAPS[st.talSkill];
       if (c === undefined) {
-        warn.push({ ic: 'x', txt: esc(st.talSkill) + ' never rolls on any 4U talisman — that charm cannot exist. Pick a skill from the charm table (Attack, Expert, Handicraft…).' });
+        fatal.push({ ic: 'x', txt: 'Impossible talisman: ' + esc(st.talSkill) + ' never rolls on any 4U talisman. Pick a skill from the charm table (Attack, Expert, Handicraft…).' });
       } else if ((st.talPts || 0) > c) {
-        warn.push({ ic: 'x', txt: 'No 4U talisman rolls ' + esc(st.talSkill) + ' above +' + c + ' — +' + (st.talPts || 0) + ' is impossible. The charm table caps this skill at +' + c + '.' });
+        fatal.push({ ic: 'x', txt: 'Impossible talisman: no 4U talisman rolls ' + esc(st.talSkill) + ' above +' + c + ' — +' + (st.talPts || 0) + ' cannot exist. The charm table caps this skill at +' + c + '.' });
       } else if ((st.talPts || 0) >= Math.max(6, c - 2) && (st.talSlots || 0) >= 3) {
         warn.push({ ic: 'info', txt: 'A +' + (st.talPts || 0) + ' / 3-slot ' + esc(st.talSkill) + ' charm is at the very top of the roll range — real, but expect a long Timeworn-charm grind.' });
       }
@@ -1009,12 +1117,21 @@ Views.asbManual = function (view) {
           var opt = '<option value="">— skill —</option>';
           for (var i = 0; i < trees.length; i++) opt += '<option value="' + esc(trees[i].name) + '"' + (trees[i].name === st.talSkill ? ' selected' : '') + '>' + esc(trees[i].name) + '</option>';
           box.innerHTML = '<div class="kv"><div class="k">Skill</div><div class="v"><select id="tal-s" style="width:100%;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px">' + opt + '</select></div></div>' +
-            '<div class="kv"><div class="k">Points</div><div class="v"><input id="tal-p" type="number" value="' + (st.talPts || 0) + '" min="0" max="14" style="width:90px;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px"></div></div>' +
+            '<div class="kv"><div class="k">Points</div><div class="v"><input id="tal-p" type="number" value="' + (st.talPts || 0) + '" min="0" max="14" style="width:90px;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px"> <span class="hint" id="tal-cap"></span></div></div>' +
             '<div class="kv"><div class="k">Slots</div><div class="v"><input id="tal-sl" type="number" value="' + (st.talSlots || 0) + '" min="0" max="3" style="width:90px;background:#191209;color:#e6d9c3;border:2px solid #4a3722;border-radius:2px;padding:8px"></div></div>' +
             '<div style="margin-top:10px"><button class="btn" id="tal-ok">SAVE</button> <button class="btn ghost" id="tal-clear">CLEAR</button></div>';
+          function capUI() {
+            var sk = document.getElementById('tal-s').value, cap = ASB_CHARM_CAPS[sk], inp = document.getElementById('tal-p');
+            document.getElementById('tal-cap').textContent = sk ? (cap === undefined ? sk + ' never rolls on a 4U talisman.' : 'rolls up to +' + cap + ' on a 4U talisman') : 'Max roll depends on the skill.';
+            inp.max = cap === undefined ? 14 : cap;
+          }
+          document.getElementById('tal-s').onchange = capUI;
+          capUI();
           document.getElementById('tal-ok').onclick = function () {
             st.talSkill = document.getElementById('tal-s').value || null;
             st.talPts = parseInt(document.getElementById('tal-p').value, 10) || 0;
+            var cap = ASB_CHARM_CAPS[st.talSkill];
+            if (st.talSkill && cap !== undefined && st.talPts > cap) { st.talPts = cap; toast('Capped at +' + cap + ' — the charm table stops there'); }
             st.talSlots = parseInt(document.getElementById('tal-sl').value, 10) || 0;
             MH.save(); close(); render();
           };

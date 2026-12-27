@@ -304,11 +304,19 @@ var ROUTES = [
   [/^#\/settings$/, function (v) { Views.settings(v); }, 'SETTINGS', true],
   [/^#\/challenge$/, function (v) { Views.challenge(v); }, 'CHALLENGE BOARD', true],
   [/^#\/palicoes$/, function (v) { Views.palicoes(v); }, 'PALICOES', true],
+  [/^#\/palico\/weapons$/, function (v) { Views.palicoList(v, 'weapons'); }, 'PALICO WEAPONS', 'palicoes'],
+  [/^#\/palico\/heads$/, function (v) { Views.palicoList(v, 'heads'); }, 'PALICO HEAD ARMOUR', 'palicoes'],
+  [/^#\/palico\/bodies$/, function (v) { Views.palicoList(v, 'bodies'); }, 'PALICO BODY ARMOUR', 'palicoes'],
+  [/^#\/palico\/weapon\/(\d+)$/, function (v, m) { Views.palicoPiece(v, 'weapons', m[1]); }, 'PALICO WEAPON', 'palicoes'],
+  [/^#\/palico\/head\/(\d+)$/, function (v, m) { Views.palicoPiece(v, 'heads', m[1]); }, 'PALICO HEAD ARMOUR', 'palicoes'],
+  [/^#\/palico\/body\/(\d+)$/, function (v, m) { Views.palicoPiece(v, 'bodies', m[1]); }, 'PALICO BODY ARMOUR', 'palicoes'],
+  [/^#\/palico\/skills$/, function (v) { Views.palicoSkills(v); }, 'PALICO SKILLS', 'palicoes'],
+  [/^#\/palico\/builder$/, function (v) { Views.palicoBuilder(v); }, 'PALICO BUILDER', 'palicoes'],
   [/^#\/more$/, function (v) { Views.more(v); }, 'MORE', true]
 ];
 
 /* bottom-bar highlight: every sub-view points at the tab that owns it */
-var NAV_KEYS = { '': 'home', monsters: 'monsters', monster: 'monsters', weapons: 'weapons', weapon: 'weapons', glaive: 'weapons', armor: 'armor', 'armor-piece': 'armor', asb: 'armor', quests: 'quests', quest: 'quests', arena: 'quests', items: 'items', item: 'items', combining: 'items', challenge: 'home', locations: 'home', location: 'home', skills: 'home', skill: 'home', kitchen: 'home', palicoes: 'home', horns: 'home', wyporium: 'home', veggie: 'home', more: 'more', favorites: 'more', settings: 'more' };
+var NAV_KEYS = { '': 'home', monsters: 'monsters', monster: 'monsters', weapons: 'weapons', weapon: 'weapons', glaive: 'weapons', armor: 'armor', 'armor-piece': 'armor', asb: 'armor', quests: 'quests', quest: 'quests', arena: 'quests', items: 'items', item: 'items', combining: 'items', challenge: 'home', locations: 'home', location: 'home', skills: 'home', skill: 'home', kitchen: 'home', palicoes: 'home', 'palico/weapons': 'home', 'palico/heads': 'home', 'palico/bodies': 'home', 'palico/skills': 'home', 'palico/builder': 'home', horns: 'home', wyporium: 'home', veggie: 'home', more: 'more', favorites: 'more', settings: 'more' };
 
 MH.route = function (isBack) {
   var hash = location.hash || '#/';

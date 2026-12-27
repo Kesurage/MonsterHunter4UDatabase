@@ -1,4 +1,11 @@
 # Changelog
+
+## Update 12 (v3.0.12) — quests re-pulled, Armor Builder made impossible-free, Palico section rebuilt
+
+- **Quests**: every quest record was regenerated from Kiranico (613 field fixes across the 510 quests: rewards, fees, goals, monsters, time limits, stars, HRP, supply-box contents). The quest page now shows the Sub reward slot, the quest box contents and ×N monster counts, and Caravan ★1–6 are labelled Low Rank.
+- **Armor Set Search**: Blade and Gunner pieces can no longer be mixed when the hunter type is "Both" (a set is always worn by one hunter type and one gender); the deepest reached negative skill tier is the one reported; jewels that would switch on a negative skill are avoided, and a result that cannot avoid one is badged "negative skill" and lists the side effect; Torso Up counts the chest and its jewels once per Torso Up piece; the talisman is clamped to the real charm table (135 trees with their roll caps, shown next to the points input) and an impossible talisman is rejected; Manual Build rejects mixed hunter types and impossible talismans. Data: Hawkeye Earring is now "Both" hunter type; the ten GX Fatalis Crimson pieces have their max defence (127 blade / 98 gunner). Verified headless: 462 searches, 3,896 sets, 0 impossible sets.
+- **Palicoes**: the text-only page is now a full section — Palico Weapons (169), Head Armour (161) and Body Armour (164) lists with melee / ranged attack, affinity, element, defence bonus, resistances, health bonus and target tendency, filterable and sortable; piece pages with resistances, target tendency and a link to the set partner; a Skills page (113 skills in five groups: Forte, Meownster Hunter, Passive, Team & Weapon, Trade-off); and a **Palico Builder** that totals weapon + head + body (melee, ranged, affinity, element, defence incl. the weapon bonus, health, resistances, target) with auto-pick for best defence / melee / ranged. The forte, 1st Stringer, ranch and team-recipe guides stay on the hub. 13 DLC pieces that exist only in the western release carry no stats ("stats not listed").
+- Removed a dead script reference from index.html; quality gate passes.
 # Changelog
 
 ## Update 11 (MH4U Database 3.0)
