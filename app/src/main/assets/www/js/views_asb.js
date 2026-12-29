@@ -452,7 +452,7 @@ function asbSearchSolve(st) {
     var bins = [];
     for (var s5 = 0; s5 < set.pieces.length; s5++) {
       /* jewels in a chest that Torso Up doubles are worth double too */
-      bins.push({ label: ASB_SLOT_NAME[set.pieces[s5].slot], cap: set.pieces[s5].slots || 0, mult: s5 === 1 ? set.torsoMult : 1 });
+      bins.push({ label: ASB_SLOT_NAME[String(set.pieces[s5].slot).toLowerCase()], cap: set.pieces[s5].slots || 0, mult: s5 === 1 ? set.torsoMult : 1 });
     }
     if (st.talSlots) bins.push({ label: 'Talisman', cap: st.talSlots, mult: 1 });
     if (st.wslots) bins.push({ label: 'Weapon', cap: st.wslots, mult: 1 });
@@ -629,7 +629,7 @@ function asbSaveResult(res) {
   for (var b = 0; b < res.fill.assign.length; b++) {
     var bin = res.fill.assign[b];
     if (!bin) continue;
-    var label = res.bins && res.bins[b] ? res.bins[b].label : (b < 5 ? ASB_SLOT_NAME[res.pieces[b].slot] : null);
+    var label = res.bins && res.bins[b] && res.bins[b].label ? res.bins[b].label : (b < 5 && res.pieces[b] ? ASB_SLOT_NAME[String(res.pieces[b].slot).toLowerCase()] : null);
     var grp = label === 'Talisman' ? 'talisman' : (label === 'Weapon' ? 'weapon' : (label && SLOTKEY[label] ? SLOTKEY[label] : null));
     if (!grp) continue;
     var dk2 = 0;
@@ -1010,7 +1010,9 @@ Views.asbManual = function (view) {
       if (t.weapon) h += asbWeaponLine(t.weapon);
       h += '<button class="asb-pick" id="asb-weapon" style="width:100%">' + icon('plus') + ' ' + (t.weapon ? 'Change weapon' : 'Choose weapon') + '</button></div>';
 
-      h += '<div class="card"><div class="card-title">' + icon('anvil') + 'Armor Pieces</div><div class="asb-slots">';
+      h += '<div class="card"><div class="card-title">' + icon('anvil') + 'Armor Pieces</div>' +
+        '<div class="chip-row" style="margin-bottom:8px"><span class="chip small" id="asb-fullset">' + icon('anvil') + ' LOAD A FULL SET</span>' +
+        '<span class="chip small" id="asb-cleararmor">CLEAR ARMOR</span></div><div class="asb-slots">';
       for (var i = 0; i < ASB_SLOTS.length; i++) {
         var key = ASB_SLOTS[i][0], label = ASB_SLOTS[i][1];
         var a = st[key];
@@ -1151,7 +1153,7 @@ Views.asbManual = function (view) {
         var pk = ASB_SLOTS[g][0], pc = st[pk];
         if (pc) groups.push({ key: pk, label: pc.name, icon: armorIcon(pc), cap: pc.slots || 0, sub: ASB_SLOTS[g][1] + ' \u00B7 Def ' + pc.def });
       }
-      if (t.weapon) groups.push({ key: 'weapon', label: t.weapon.name, icon: weaponIcon(t.weapon), cap: t.weapon.slots || 0, sub: t.weapon.type + ' \u00B7 Atk ' + t.weapon.atk });
+      if (t.weapon || st.wslots) groups.push({ key: 'weapon', label: t.weapon ? t.weapon.name : 'Weapon (not picked)', icon: t.weapon ? weaponIcon(t.weapon) : '', cap: t.weapon ? (t.weapon.slots || 0) : (st.wslots || 0), sub: t.weapon ? t.weapon.type + ' \u00B7 Atk ' + t.weapon.atk : 'Slots from the saved search' });
       if (st.talSkill && st.talSlots) groups.push({ key: 'talisman', label: st.talSkill + ' +' + st.talPts, icon: 'icons_items/Charm-Stone-Red.png', cap: st.talSlots, sub: 'Talisman' });
       for (var gi = 0; gi < groups.length; gi++) {
         var G = groups[gi];
@@ -1183,7 +1185,7 @@ Views.asbManual = function (view) {
         var parts = t2.getAttribute('data-deco').split(':');
         var key = parts[0], sj2 = parseInt(parts[1], 10);
         var cap = 0;
-        if (key === 'weapon') cap = t.weapon ? (t.weapon.slots || 0) : 0;
+        if (key === 'weapon') cap = t.weapon ? (t.weapon.slots || 0) : (st.wslots || 0);
         else if (key === 'talisman') cap = st.talSlots || 0;
         else cap = st[key] ? (st[key].slots || 0) : 0;
         var used = 0;
@@ -1197,6 +1199,54 @@ Views.asbManual = function (view) {
         });
       };
 
+      /* one tap fills all five slots with a complete in-game set */
+      document.getElementById('asb-fullset').onclick = function () {
+        DB.load('armor_sets').then(function (sets) {
+          var type = 'All', q = '';
+          MH.openModal('Load a full armour set', function (box, close) {
+            box.innerHTML = '<div class="searchbar">' + icon('search') + '<input id="fs-q" placeholder="Search sets (Jaggi, Kushala X…)"></div>' +
+              '<div class="chip-row" id="fs-type"><span class="chip small active" data-t="All">ALL</span><span class="chip small" data-t="Blade">BLADEMASTER</span><span class="chip small" data-t="Gunner">GUNNER</span><span class="chip small" data-t="Both">BOTH</span></div>' +
+              '<div class="hint" style="margin:4px 0 6px">Only complete five-piece sets are listed; gender-locked sets are marked.</div><ul class="row-list" id="fs-list" style="max-height:56vh;overflow:auto"></ul>';
+            var list = box.querySelector('#fs-list');
+            function draw() {
+              var out = sets.filter(function (x) { return (type === 'All' || x.ht === type) && (!q || x.name.toLowerCase().indexOf(q) >= 0); });
+              out.sort(function (a, b) { return a.rar - b.rar || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.ht < b.ht ? -1 : 1); });
+              var h2 = '';
+              out.forEach(function (x, i) {
+                h2 += '<li class="row" data-i="' + sets.indexOf(x) + '"><div class="r-main"><div class="r-name">' + esc(x.name) + '</div><div class="r-sub">' + rarityPips(x.rar) + ' &middot; ' + (x.ht === 'Both' ? 'Blademaster or Gunner' : (x.ht === 'Blade' ? 'Blademaster' : 'Gunner')) + (x.gender === 'Male' ? ' &middot; male' : (x.gender === 'Female' ? ' &middot; female' : '')) + '</div></div><span class="r-arrow">\u25B6</span></li>';
+              });
+              list.innerHTML = h2 || '<li class="row"><div class="r-main r-sub">No complete set matches.</div></li>';
+            }
+            draw();
+            box.querySelector('#fs-q').oninput = debounce(function () { q = this.value.trim().toLowerCase(); draw(); }, 120);
+            box.querySelector('#fs-type').onclick = function (e) {
+              var t = e.target;
+              if (!t.getAttribute || !t.getAttribute('data-t')) return;
+              type = t.getAttribute('data-t');
+              var cs = this.querySelectorAll('.chip');
+              for (var c = 0; c < cs.length; c++) cs[c].classList.toggle('active', cs[c] === t);
+              draw();
+            };
+            list.onclick = function (e) {
+              var li = e.target;
+              while (li && li !== list && !(li.getAttribute && li.getAttribute('data-i'))) li = li.parentNode;
+              if (!li || li === list) return;
+              var x = sets[parseInt(li.getAttribute('data-i'), 10)];
+              st.head = DB.byId('armor', x.pieces.head); st.body = DB.byId('armor', x.pieces.body);
+              st.arms = DB.byId('armor', x.pieces.arms); st.waist = DB.byId('armor', x.pieces.waist); st.legs = DB.byId('armor', x.pieces.legs);
+              /* the old pieces' jewels do not fit the new ones */
+              for (var dk in st.decos) if (dk.split('_')[0] !== 'weapon' && dk.split('_')[0] !== 'talisman') delete st.decos[dk];
+              MH.save(); close(); render();
+              toast('Loaded ' + x.name + ' set');
+            };
+          });
+        });
+      };
+      document.getElementById('asb-cleararmor').onclick = function () {
+        st.head = st.body = st.arms = st.waist = st.legs = null;
+        for (var dk in st.decos) if (dk.split('_')[0] !== 'weapon' && dk.split('_')[0] !== 'talisman') delete st.decos[dk];
+        MH.save(); render();
+      };
       document.getElementById('asb-save').onclick = function () {
         var name = document.getElementById('asb-name').value.trim() || 'Unnamed build';
         var t2 = tally();
@@ -1231,6 +1281,9 @@ Views.asbManual = function (view) {
             var sw = data.weapon ? DB.byId('weapons', data.weapon) : null;
             h += '<tr><td>Weapon</td><td>' + (sw ? esc(sw.name) : '<span class="muted">—</span>') + '</td><td class="num">' + (sw ? sw.atk : '—') + '</td></tr>';
             h += '<tr><td>Talisman</td><td>' + (data.talSkill ? esc(data.talSkill) + ' +' + data.talPts : '<span class="muted">—</span>') + '</td><td class="num">—</td></tr>';
+            var jw = {};
+            for (var jk in (data.decos || {})) { if (!data.decos[jk]) continue; var jp = jk.split('_')[0]; (jw[jp] = jw[jp] || []).push(data.decos[jk].name); }
+            for (var jg in jw) h += '<tr><td>' + (ASB_SLOT_NAME[jg] ? ASB_SLOT_NAME[jg] + ' jewels' : (jg === 'talisman' ? 'Talisman jewels' : 'Weapon jewels')) + '</td><td>' + jw[jg].map(esc).join(', ') + '</td><td class="num">' + jw[jg].length + '</td></tr>';
             h += '</table></div>';
             h += '<div class="card-title" style="margin-top:10px">Equipment Info</div>' +
               '<div class="kv"><div class="k">Defense</div><div class="v">' + t3.def + ' (max ' + t3.mdef + ')</div></div>' +

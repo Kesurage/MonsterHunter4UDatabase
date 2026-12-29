@@ -913,3 +913,13 @@ select.fsort {
   font-size: 11px; letter-spacing: 0.6px; color: var(--gold);
   padding: 3px 10px; border: 1px solid #4d3a22; border-radius: 99px; cursor: pointer;
 }
+
+/* Update 13: the hero icon box has a fixed size so a late-loading icon can no
+   longer push the whole page down by one row after the first paint */
+.detail-hero .dh-ic { width: 96px; height: 96px; min-width: 96px; border-radius: 16px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+.detail-hero .dh-ic img { max-width: 88%; max-height: 88%; width: auto; height: auto; object-fit: contain; }
+
+/* Update 13: quest board drop-down filters */
+.q-selects { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; -webkit-align-items: center; align-items: center; }
+.qsel { -webkit-appearance: none; appearance: none; background: #191209 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 6 5-6z' fill='%23b09a72'/></svg>") no-repeat right 9px center; color: #e6d9c3; border: 2px solid #4a3722; border-radius: 3px; padding: 7px 26px 7px 9px; font-size: 12px; font-family: inherit; max-width: 100%; }
+.qsel:focus { outline: none; border-color: var(--gold-dim); }

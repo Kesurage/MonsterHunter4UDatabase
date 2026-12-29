@@ -1,5 +1,21 @@
 # Changelog
 
+## Update 13 (v3.0.13) — saved sets keep their jewels, full-set presets, quest drop-downs, HR requirements, monster drop tables rebuilt
+
+- **Armor Builder**: a set saved from the Set Search now keeps every decoration (the five pieces' bins were labelled with the raw slot name and the save step found no group for them, so all jewels were dropped); the saved-set sheet lists the jewels per piece; weapon jewels from a search survive without a weapon picked. New **LOAD A FULL SET** button fills all five pieces of any of the 536 complete in-game sets in one tap (searchable, Blademaster / Gunner / Both, gender marked); **CLEAR ARMOR** empties the five slots.
+- **Weapon pages**: the hero icon box has a fixed size, so a late-loading icon can no longer push the page down by one row after the first paint.
+- **Quest Board**: drop-down filters for rank, stars, location, target monster and quest type with live counts, star groups start folded with EXPAND ALL / COLLAPSE ALL, and the list header shows how many quests match. 21 quests now show the Hunter Rank they unlock at (e.g. Advanced: Stand Tall, Caravan 6★, needs HR 7).
+- **Monster drops**: every monster's drop table was rebuilt from Kiranico (86 monsters updated, 4,336 rows: body carve, tail carve, capture, shiny drops, part breaks, virus rewards).
+- **Items**: arena challenges are now listed as a source of coins; items with no recorded source explain what kind of item they are (Palico scrap, relic decoration, coin, notes entry, supply, Wystone…) instead of a bare "No known sources".
+
+## Update 13 (v3.0.13) — saved sets keep their jewels, full-set presets, quest drop-downs, HR requirements, monster drop tables rebuilt
+
+- **Armor Builder**: a set saved from the Set Search now keeps every decoration (the five pieces' bins were labelled with the raw slot name and the save step found no group for them, so all jewels were dropped); the saved-set sheet lists the jewels per piece; weapon jewels from a search survive without a weapon picked. New **LOAD A FULL SET** button fills all five pieces of any of the 536 complete in-game sets in one tap (searchable, Blademaster / Gunner / Both, gender marked); **CLEAR ARMOR** empties the five slots.
+- **Weapon pages**: the hero icon box has a fixed size, so a late-loading icon can no longer push the page down by one row after the first paint.
+- **Quest Board**: drop-down filters for rank, stars, location, target monster and quest type with live counts, star groups start folded with EXPAND ALL / COLLAPSE ALL, and the list header shows how many quests match. 21 quests now show the Hunter Rank they unlock at (e.g. Advanced: Stand Tall, Caravan 6★, needs HR 7).
+- **Monster drops**: every monster's drop table was rebuilt from Kiranico (86 monsters updated, 4,336 rows: body carve, tail carve, capture, shiny drops, part breaks, virus rewards).
+- **Items**: arena challenges are now listed as a source of coins; items with no recorded source explain what kind of item they are (Palico scrap, relic decoration, coin, notes entry, supply, Wystone…) instead of a bare "No known sources".
+
 ## Update 12 (v3.0.12) — quests re-pulled, Armor Builder made impossible-free, Palico section rebuilt
 
 - **Quests**: every quest record was regenerated from Kiranico (613 field fixes across the 510 quests: rewards, fees, goals, monsters, time limits, stars, HRP, supply-box contents). The quest page now shows the Sub reward slot, the quest box contents and ×N monster counts, and Caravan ★1–6 are labelled Low Rank.

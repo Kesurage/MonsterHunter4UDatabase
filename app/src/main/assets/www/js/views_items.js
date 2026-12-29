@@ -110,13 +110,13 @@ Views.items = function (view) {
 
 Views.item = function (view, id) {
   view.innerHTML = loading();
-  DB.ensure(['items', 'weapons', 'armor', 'decorations', 'monsters', 'quests', 'locations']).then(function () {
+  DB.ensure(['items', 'weapons', 'armor', 'decorations', 'monsters', 'quests', 'locations', 'arena']).then(function () {
   id = parseInt(id, 10);
   var it = DB.byId('items', id);
   if (!it) { view.innerHTML = '<div class="card">Item not found.</div>'; return; }
   var img = itemIcon(it);
 
-  var h = '<div class="detail-hero"><div class="dh-ic">' + (img ? '<img loading="lazy" decoding="async" src="' + img + '">' : icon('bag')) + '</div>' +
+  var h = '<div class="detail-hero"><div class="dh-ic">' + (img ? '<img decoding="async" src="' + img + '">' : icon('bag')) + '</div>' +
     '<div class="dh-main"><h1>' + esc(it.name) + '</h1>' +
     '<div class="dh-sub">' + esc(it.sub || it.type) + ' &middot; ' + rarityPips(it.rar) + '</div>' +
     '<div style="margin-top:9px">' + MH.favBtn('i', it.id) + '</div></div></div>';
@@ -167,6 +167,12 @@ Views.item = function (view, id) {
       out += '</table></div></div>';
     }
 
+    if (src.arena && src.arena.length) {
+      out += '<div class="card"><div class="card-title">' + icon('trophy') + 'Arena Challenges</div><div class="tbl-wrap"><table class="tbl"><tr><th>Challenge</th><th class="num">%</th><th class="num">Stack</th></tr>';
+      for (var ar = 0; ar < src.arena.length; ar++) out += '<tr><td><span class="inline-link" data-goto="#/arena/' + src.arena[ar].q + '">' + esc(src.arena[ar].name) + '</span></td><td class="num">' + MH.pbar(src.arena[ar].p) + '</td><td class="num">&times;' + src.arena[ar].stack + '</td></tr>';
+      out += '</table></div></div>';
+    }
+    
     if (src.combos.makes.length || src.combos.uses.length) {
       out += '<div class="card"><div class="card-title">' + icon('craft') + 'Combining</div>';
       for (var c = 0; c < src.combos.makes.length; c++) {
@@ -221,7 +227,24 @@ Views.item = function (view, id) {
         html += '</ul>' + (equipment.length > 30 ? '<div class="hint">30 of ' + equipment.length + ' shown.</div>' : '') + '</div>';
       }
       var box = document.getElementById('i-src');
-      box.innerHTML = (html + out) || '<div class="card"><div class="hint">No known sources — this item may be a supply or account item.</div></div>';
+      if (!html && !out) {
+        var HINT = {
+          'Flesh': 'No monster in MH4U drops this material. It is left over from the game data (the monster it is named after is not in this game) or belongs to a downloadable quest.',
+          'Scrap': 'Palico scrap. Made at the Palico ranch by handing monster materials to the scrap trader; used to forge Palico weapons and armour.',
+          'Decoration': 'A decoration that is neither crafted nor sold. Relic decorations come already socketed in Guild Quest relic gear and cannot be removed.',
+          'Coin/Ticket': 'A coin or ticket handed out by specific event, arena or downloadable quests.',
+          'Book': 'A Hunter\u2019s Notes entry: filled in by hunting that monster, not something you carry.',
+          'Armor': 'An armour piece. The Armory shows the piece with its defence, resistances and skills.',
+          'Supply': 'A supply item: it appears in the quest box of specific quests.',
+          'Wystone': 'Wystones are issued by the Artefact Messenger in Dundorma once the Frenzy investigation begins.',
+          'Tool': 'A tool or device used by quest scripts and facilities.',
+          'Ore': 'Mined ore with no recorded gathering spot in this database; check the mining points of high-rank and G-rank areas.',
+          'Fish': 'Fish with no recorded spot in this database; try fishing points at the locations the name suggests.'
+        };
+        out = '<div class="card"><div class="card-title">' + icon('info') + 'How to get it</div><div class="v" style="font-size:13px;line-height:1.6">' +
+          (HINT[it.type] || 'No recorded source in this database: it may be a supply, account or downloadable item.') + '</div></div>';
+      }
+      box.innerHTML = html + out;
       
     });
   });
@@ -274,54 +297,29 @@ var QUEST_HUBS = [
 
 Views.quests = function (view) {
   view.innerHTML = loading();
-  DB.ensure(['quests', 'items', 'monsters', 'arena']).then(function () {
+  DB.ensure(['quests', 'items', 'monsters', 'locations', 'arena']).then(function () {
     var quests = DB._vals.quests;
     var arena = DB._vals.arena;
-    var filter = { hub: 'Caravan', q: '' };
+    var locs = DB._vals.locations;
+    var mons = DB._vals.monsters.filter(function (m) { return m.cls === 'Boss'; });
+    var filter = { hub: 'Caravan', q: '', rank: 'all', stars: 'all', loc: 'all', target: 'all', type: 'all' };
 
     var h = '<div class="searchbar">' + icon('search') + '<input id="q-search" placeholder="Search quests…"></div>' +
       '<div class="chip-row" id="q-hubs">';
     for (var i = 0; i < QUEST_HUBS.length; i++) {
       h += '<span class="chip' + (i === 0 ? ' active' : '') + '" data-h="' + QUEST_HUBS[i][0] + '">' + QUEST_HUBS[i][1] + '</span>';
     }
-    h += '</div><div id="q-filters"></div><div id="q-list"></div>';
+    h += '</div><div class="q-selects" id="q-selects"></div><div id="q-list"></div>';
     view.innerHTML = h;
     var listEl = document.getElementById('q-list');
+    var selEl = document.getElementById('q-selects');
 
-    /* the shared filter bar: rank tier + quest type, multi-select, per hub */
     /* Caravan 1-6 stars are still low rank; the guild hall splits at 3 and 7 */
     function qTier(q) {
       if (q.hub === 'Caravan') return (q.stars || 1) <= 6 ? 'lr' : 'hr';
       if (q.hub === 'Guild') return (q.stars || 1) <= 3 ? 'lr' : ((q.stars || 1) <= 7 ? 'hr' : 'g');
       return 'ev';
     }
-    function buildQCfg(hub) {
-      var pool = quests.filter(function (q) { return q.hub === hub && q.name; });
-      var nT = { lr: 0, hr: 0, g: 0 }, nTy = { Key: 0, Urgent: 0, Other: 0 };
-      for (var i = 0; i < pool.length; i++) {
-        nT[qTier(pool[i])] = (nT[qTier(pool[i])] || 0) + 1;
-        nTy[pool[i].type === 'Key' || pool[i].type === 'Urgent' ? pool[i].type : 'Other']++;
-      }
-      var tiers = [];
-      if (nT.lr) tiers.push({ v: 'lr', label: 'LOW RANK', n: nT.lr });
-      if (nT.hr) tiers.push({ v: 'hr', label: 'HIGH RANK', n: nT.hr });
-      if (nT.g) tiers.push({ v: 'g', label: 'G-RANK', n: nT.g });
-      return {
-        id: 'q',
-        groups: [
-          { key: 'tier', label: 'TIER', options: tiers },
-          { key: 'type', label: 'TYPE', options: [
-            { v: 'Key', label: 'KEY QUESTS', n: nTy.Key },
-            { v: 'Urgent', label: 'URGENT QUESTS', n: nTy.Urgent }
-          ] }
-        ]
-      };
-    }
-    var qCfg = buildQCfg(filter.hub);
-    document.getElementById('q-filters').innerHTML = Filters.bar(qCfg);
-    document.getElementById('q-filters').style.display = filter.hub === 'Arena' ? 'none' : '';
-    var fq = Filters.bind(view, qCfg, function () { render(); });
-
     function rankLabel(hub, stars) {
       if (hub === 'Caravan') return stars <= 6 ? 'Low Rank' : 'High Rank';
       if (hub === 'Guild') return stars <= 3 ? 'Low Rank (HR1-3)' : (stars <= 7 ? 'High Rank (HR4-7)' : 'G Rank');
@@ -329,21 +327,67 @@ Views.quests = function (view) {
     }
     function starTitle(hub, stars) {
       var lbl = rankLabel(hub, stars);
-      /* the guild hall's own boards: G-rank tiers are drawn as G★1-3 */
-      if (hub === 'Guild' && stars >= 8) {
-        return 'G\u2605' + (stars - 7) + ' &nbsp;' + lbl;
-      }
+      if (hub === 'Guild' && stars >= 8) return 'G\u2605' + (stars - 7) + ' &nbsp;' + lbl;
       var out = '';
       for (var i = 0; i < stars; i++) out += '\u2605';
       return out + ' &nbsp;' + lbl;
     }
+    function sel(id, label, options, value) {
+      var o = '<select id="' + id + '" class="qsel"><option value="all">' + label + ': ALL</option>';
+      for (var i = 0; i < options.length; i++) o += '<option value="' + esc(options[i].v) + '"' + (String(options[i].v) === String(value) ? ' selected' : '') + '>' + label + ': ' + esc(options[i].label) + (options[i].n != null ? ' (' + options[i].n + ')' : '') + '</option>';
+      return o + '</select>';
+    }
+    function targetsOf(q) {
+      var out = [];
+      for (var i = 0; i < q.mons.length; i++) if (mons.some(function (m) { return m.id === q.mons[i].id; })) out.push(q.mons[i].id);
+      return out;
+    }
+    /* the drop-downs are rebuilt for the hub, with live counts */
+    function buildSelects() {
+      var pool = quests.filter(function (q) { return q.hub === filter.hub && q.name; });
+      var nRank = { lr: 0, hr: 0, g: 0 }, nStars = {}, nLoc = {}, nTarget = {}, nType = { Key: 0, Urgent: 0, Normal: 0 };
+      var i, j;
+      for (i = 0; i < pool.length; i++) {
+        nRank[qTier(pool[i])]++;
+        nStars[pool[i].stars] = (nStars[pool[i].stars] || 0) + 1;
+        nLoc[pool[i].loc] = (nLoc[pool[i].loc] || 0) + 1;
+        nType[pool[i].type === 'Key' || pool[i].type === 'Urgent' ? pool[i].type : 'Normal']++;
+        var tg = targetsOf(pool[i]);
+        for (j = 0; j < tg.length; j++) nTarget[tg[j]] = (nTarget[tg[j]] || 0) + 1;
+      }
+      if (filter.hub === 'Arena') { selEl.innerHTML = ''; return; }
+      var stars = Object.keys(nStars).map(Number).sort(function (a, b) { return a - b; });
+      var locOpts = [];
+      for (i = 0; i < locs.length; i++) if (nLoc[locs[i].id]) locOpts.push({ v: locs[i].id, label: locs[i].name, n: nLoc[locs[i].id] });
+      var tgtOpts = mons.filter(function (m) { return nTarget[m.id]; }).map(function (m) { return { v: m.id, label: m.name, n: nTarget[m.id] }; });
+      selEl.innerHTML =
+        sel('q-rank', 'RANK', [{ v: 'lr', label: 'Low Rank', n: nRank.lr }, { v: 'hr', label: 'High Rank', n: nRank.hr }, { v: 'g', label: 'G Rank', n: nRank.g }], filter.rank) +
+        sel('q-stars', 'STARS', stars.map(function (s) { return { v: s, label: starTitle(filter.hub, s).replace(/&nbsp;/g, ' '), n: nStars[s] }; }), filter.stars) +
+        sel('q-loc', 'LOCATION', locOpts, filter.loc) +
+        sel('q-target', 'TARGET', tgtOpts, filter.target) +
+        sel('q-type', 'TYPE', [{ v: 'Key', label: 'Key quests', n: nType.Key }, { v: 'Urgent', label: 'Urgent quests', n: nType.Urgent }, { v: 'Normal', label: 'Normal quests', n: nType.Normal }], filter.type) +
+        '<span class="chip small" id="q-expand">EXPAND ALL</span><span class="chip small" id="q-collapse">COLLAPSE ALL</span>';
+      ['q-rank', 'q-stars', 'q-loc', 'q-target', 'q-type'].forEach(function (id) {
+        document.getElementById(id).onchange = function () {
+          filter[id.slice(2)] = this.value;
+          render();
+        };
+      });
+      document.getElementById('q-expand').onclick = function () {
+        var closed = MH.state.qclosed || (MH.state.qclosed = {});
+        for (var k in closed) delete closed[k];
+        MH.save(); render();
+      };
+      document.getElementById('q-collapse').onclick = function () {
+        MH.state.qclosed = {};
+        for (var i = 0; i < quests.length; i++) if (quests[i].hub === filter.hub) MH.state.qclosed[filter.hub + '-' + quests[i].stars] = 1;
+        MH.save(); render();
+      };
+    }
 
     function render() {
-      var out = '';
-      var list = [];
       if (filter.hub === 'Arena') {
-        /* arena quests as one board */
-        out = '<div class="hint" style="margin-bottom:10px">Preset-gear challenges with fixed rewards and completion ranks.</div>';
+        var out = '<div class="hint" style="margin-bottom:10px">Preset-gear challenges with fixed rewards and completion ranks.</div>';
         for (var a = 0; a < arena.length; a++) {
           var aq = arena[a];
           out += '<div class="card" style="padding:10px" data-go="#/arena/' + aq.id + '">' +
@@ -353,20 +397,26 @@ Views.quests = function (view) {
             '<span class="badge hr">' + aq.ppl + 'P</span><span class="r-arrow">\u25B6</span></div></div>';
         }
         listEl.innerHTML = out;
-          return;
+        return;
       }
-
-      var total = 0;
-      for (var i = 0; i < quests.length; i++) {
+      var list = [], total = 0, i;
+      for (i = 0; i < quests.length; i++) {
         var q0 = quests[i];
         if (q0.hub !== filter.hub || !q0.name) continue;
         total++;
-        if (!fq.match('tier', qTier(q0))) continue;
-        if (!fq.match('type', q0.type === 'Key' || q0.type === 'Urgent' ? q0.type : 'Other')) continue;
+        if (filter.rank !== 'all' && qTier(q0) !== filter.rank) continue;
+        if (filter.stars !== 'all' && String(q0.stars) !== String(filter.stars)) continue;
+        if (filter.loc !== 'all' && String(q0.loc) !== String(filter.loc)) continue;
+        if (filter.type !== 'all' && (q0.type === 'Key' || q0.type === 'Urgent' ? q0.type : 'Normal') !== filter.type) continue;
+        if (filter.target !== 'all' && targetsOf(q0).indexOf(parseInt(filter.target, 10)) === -1) continue;
+        if (filter.q) {
+          var hay = q0.name.toLowerCase() + ' ' + (q0.goal || '').toLowerCase();
+          if (hay.indexOf(filter.q) === -1) continue;
+        }
         list.push(q0);
       }
-      fq.count(list.length, total);
-      /* group quests under their star rank, like the original app's expandable list */
+      /* group quests under their star rank; groups start folded unless a
+         search or filter is active, so the board never becomes one long scroll */
       var byStars = {};
       for (var j = 0; j < list.length; j++) {
         var st = list[j].stars || 1;
@@ -376,8 +426,9 @@ Views.quests = function (view) {
       var starKeys = [];
       for (var k in byStars) starKeys.push(parseInt(k, 10));
       starKeys.sort(function (a, b) { return a - b; });
-
+      var filtered = filter.q || filter.rank !== 'all' || filter.stars !== 'all' || filter.loc !== 'all' || filter.target !== 'all' || filter.type !== 'all';
       var closed = MH.state.qclosed || (MH.state.qclosed = {});
+      var out2 = '<div class="hint" style="margin:0 0 6px">Showing <b>' + list.length + '</b> of ' + total + ' ' + esc(filter.hub) + ' quests</div>';
       for (var sk = 0; sk < starKeys.length; sk++) {
         var group = byStars[starKeys[sk]];
         var keyCount = 0, urgentCount = 0;
@@ -386,37 +437,32 @@ Views.quests = function (view) {
           if (group[g2].type === 'Urgent') urgentCount++;
         }
         var gkey = filter.hub + '-' + starKeys[sk];
-        var isClosed = !!closed[gkey] && !filter.q;
-        out += '<div class="section-h qg-toggle" data-gkey="' + gkey + '" style="margin:14px 0 8px;cursor:pointer">' +
+        var isClosed = filtered ? !!closed[gkey] : (closed[gkey] === undefined ? true : !!closed[gkey]);
+        out2 += '<div class="section-h qg-toggle" data-gkey="' + gkey + '" style="margin:14px 0 8px;cursor:pointer">' +
           '<span style="display:inline-block;width:14px;color:#b09a72">' + (isClosed ? '\u25B6' : '\u25BC') + '</span>' +
           starTitle(filter.hub, starKeys[sk]) +
           '<span class="muted small" style="margin-left:6px">' + group.length + '</span>' +
           '<span class="section-h-line"></span></div>';
         if (isClosed) continue;
-        out += '<ul class="row-list">';
+        out2 += '<ul class="row-list">';
         for (var l = 0; l < group.length; l++) {
           var q = group[l];
-          if (filter.q) {
-            var hay = q.name.toLowerCase() + ' ' + (q.goal || '').toLowerCase();
-            if (hay.indexOf(filter.q) === -1) continue;
-          }
-          out += '<li class="row" data-go="#/quest/' + q.id + '">' +
+          out2 += '<li class="row" data-go="#/quest/' + q.id + '">' +
             '<div class="r-main"><div class="r-name">' + esc(q.name) + '</div>' +
-            '<div class="r-sub">' + esc(q.goal || '') + '</div></div>' +
+            '<div class="r-sub">' + esc(q.goal || '') + (q.hr ? ' &middot; <span class="gold">needs HR' + q.hr + '</span>' : '') + '</div></div>' +
             '<div class="r-side">' +
             (q.type === 'Key' ? '<span class="badge key">Key</span>' : '') +
             (q.type === 'Urgent' ? '<span class="badge urgent">Urgent</span>' : '') +
             '</div><span class="r-arrow">\u25B6</span></li>';
         }
-        out += '</ul>';
+        out2 += '</ul>';
         if (keyCount + urgentCount > 0) {
-          out += '<div class="card" style="padding:8px 12px;margin-top:4px"><div class="hint">' + group.length + ' quests &middot; ' +
+          out2 += '<div class="card" style="padding:8px 12px;margin-top:4px"><div class="hint">' + group.length + ' quests &middot; ' +
             keyCount + ' key' + (keyCount === 1 ? '' : 's') + ' &middot; ' + urgentCount + ' urgent</div></div>';
         }
       }
-      if (!out) out = '<div class="card"><div class="hint">No quests match.</div></div>';
-      listEl.innerHTML = out;
-      /* tap a rank header to fold or unfold it (kept across visits) */
+      if (!starKeys.length) out2 = '<div class="card"><div class="hint">No quests match these filters.</div></div>';
+      listEl.innerHTML = out2;
       var heads = listEl.querySelectorAll('.qg-toggle');
       for (var h2 = 0; h2 < heads.length; h2++) {
         heads[h2].onclick = function (e) {
@@ -429,26 +475,20 @@ Views.quests = function (view) {
       }
     }
 
+    buildSelects();
+    render();
     document.getElementById('q-hubs').onclick = function (e) {
       var t = e.target;
       if (!t.getAttribute || !t.getAttribute('data-h')) return;
       filter.hub = t.getAttribute('data-h');
+      filter.stars = 'all';
       var cs = this.querySelectorAll('.chip');
       for (var i = 0; i < cs.length; i++) cs[i].classList.remove('active');
       t.classList.add('active');
-      /* every hub has its own tiers and counts — rebuild, keeping selections */
-      var keep = fq.state;
-      qCfg = buildQCfg(filter.hub);
-      document.getElementById('q-filters').innerHTML = Filters.bar(qCfg);
-      document.getElementById('q-filters').style.display = filter.hub === 'Arena' ? 'none' : '';
-      fq = Filters.bind(view, qCfg, function () { render(); });
-      fq.state.groups = keep.groups;
-      fq.state.sort = keep.sort;
-      fq.resync();
+      buildSelects();
       render();
     };
     document.getElementById('q-search').oninput = debounce(function () { filter.q = this.value.trim().toLowerCase(); render(); }, 110);
-    render();
   });
 };
 
@@ -505,6 +545,7 @@ Views.quest = function (view, id) {
   h += '<div class="kv"><div class="k">Time / Fee</div><div class="v">' + q.time + ' min &middot; ' + q.fee + 'z</div></div>' +
     '<div class="kv"><div class="k">Reward</div><div class="v">' + q.z + 'z &middot; ' + q.hrp + ' HRP</div></div>';
   if (q.subz) h += '<div class="kv"><div class="k">Sub Reward</div><div class="v">' + q.subz + 'z &middot; ' + q.subhrp + ' HRP</div></div>';
+  if (q.hr) h += '<div class="kv"><div class="k">Hunter Rank</div><div class="v gold">This quest only appears once the hunter reaches HR ' + q.hr + '.</div></div>';
   h += '</div>';
 
   if (q.mons.length) {

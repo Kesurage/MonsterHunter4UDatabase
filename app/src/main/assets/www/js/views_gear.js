@@ -306,7 +306,7 @@ Views.weapon = function (view, id) {
   }
 
   h += '<div class="detail-hero">' +
-    '<div class="dh-ic"><img loading="lazy" decoding="async" src="' + weaponIcon(w) + '"></div>' +
+    '<div class="dh-ic"><img decoding="async" src="' + weaponIcon(w) + '"></div>' +
     '<div class="dh-main"><h1>' + esc(w.name) + '</h1>' +
     '<div class="dh-sub">' + esc(w.type) + ' &middot; ' + rarityPips(w.rar) + '</div>' +
     '<div style="margin-top:9px">' + MH.favBtn('w', w.id) + '</div></div></div>';
@@ -537,7 +537,7 @@ Views.armorPiece = function (view, id) {
   if (!a) { view.innerHTML = '<div class="card">Armor not found.</div>'; return; }
   var h = '';
 
-  h += '<div class="detail-hero"><div class="dh-ic"><img loading="lazy" decoding="async" src="' + armorIcon(a) + '"></div>' +
+  h += '<div class="detail-hero"><div class="dh-ic"><img decoding="async" src="' + armorIcon(a) + '"></div>' +
     '<div class="dh-main"><h1>' + esc(a.name) + '</h1>' +
     '<div class="dh-sub">' + esc(a.slot) + ' &middot; ' + (a.ht === 'Both' ? 'Blade &amp; Gunner' : esc(a.ht)) +
     (a.gender && a.gender !== 'Both' ? ' &middot; ' + esc(a.gender) + ' only' : '') + ' &middot; ' + rarityPips(a.rar) + '</div>' +
