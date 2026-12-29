@@ -1,5 +1,12 @@
 # Changelog
 
+## Update 14 (v3.0.14) — PC builds are back, item pages get an "At a glance" summary, quality gate rebuilt
+
+- **Item pages** open with an "At a glance" card written from the database: what the item forges (weapons, armour pieces, decorations), what it combines into, which monsters drop it (best chance and condition), where it is gathered, how many quests pay it, and Wyporium / Veggie Elder / Arena sources. The in-game lore text stays as the Description.
+- **Data fix**: the event quest Kirin Acquisition carried a text string where its prerequisite list belongs; it is now an empty list (no "Unlocked by" nonsense).
+- **Quality gate** rewritten for the current app: every script's syntax, every index.html reference, unique ids and cross-reference checks for quests, armour, decorations, weapons, monsters, arena, Palico data and full sets, plus the Palico page test, the 462-search solver test and the saved-set jewels test (10,307 checks, 0 failed).
+- **PC builds** return in this release (Linux and Windows). The Windows build is the official Electron 29 shell with the app folder inside; its executable keeps the default Electron icon.
+
 ## Update 13 (v3.0.13) — saved sets keep their jewels, full-set presets, quest drop-downs, HR requirements, monster drop tables rebuilt
 
 - **Armor Builder**: a set saved from the Set Search now keeps every decoration (the five pieces' bins were labelled with the raw slot name and the save step found no group for them, so all jewels were dropped); the saved-set sheet lists the jewels per piece; weapon jewels from a search survive without a weapon picked. New **LOAD A FULL SET** button fills all five pieces of any of the 536 complete in-game sets in one tap (searchable, Blademaster / Gunner / Both, gender marked); **CLEAR ARMOR** empties the five slots.

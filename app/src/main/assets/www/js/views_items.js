@@ -137,6 +137,45 @@ Views.item = function (view, id) {
 
   DB.itemSources(id).then(function (src) {
     var out = '';
+    /* plain-language summary first: what the item is for, in one or two lines */
+    var sum = [];
+    var makes = src.builtInto.length;
+    if (makes) {
+      var kinds = { w: 0, a: 0, d: 0 };
+      for (var mk = 0; mk < src.builtInto.length; mk++) {
+        var o = src.builtInto[mk].out;
+        if (DB.byId('weapons', o)) kinds.w++; else if (DB.byId('armor', o)) kinds.a++; else kinds.d++;
+      }
+      var bits = [];
+      if (kinds.w) bits.push(kinds.w + ' weapon' + (kinds.w > 1 ? 's' : ''));
+      if (kinds.a) bits.push(kinds.a + ' armor piece' + (kinds.a > 1 ? 's' : ''));
+      if (kinds.d) bits.push(kinds.d + ' decoration' + (kinds.d > 1 ? 's' : ''));
+      sum.push('A crafting material: used to make ' + (bits.join(', ') || makes + ' items') + ' (listed below under Built Into).');
+    }
+    if (src.combos.makes.length) sum.push('Combines into ' + src.combos.makes.slice(0, 3).map(function (c) { return DB.itemName(c.out); }).join(', ') + (src.combos.makes.length > 3 ? ' and ' + (src.combos.makes.length - 3) + ' more' : '') + '.');
+    if (src.combos.uses.length) sum.push('Used as an ingredient in ' + src.combos.uses.length + ' combination' + (src.combos.uses.length > 1 ? 's' : '') + '.');
+    if (src.monster.length) {
+      var best = src.monster.slice(0).sort(function (a, b) { return b.p - a.p; })[0];
+      var mnames = [];
+      for (var mm2 = 0; mm2 < src.monster.length && mnames.length < 3; mm2++) {
+        var mn = DB.byId('monsters', src.monster[mm2].m);
+        if (mn && mnames.indexOf(mn.name) === -1) mnames.push(mn.name);
+      }
+      sum.push('Drops from ' + mnames.join(', ') + ' (best: ' + best.p + '% on ' + best.cond + ', ' + best.rank + ').');
+    }
+    if (src.gather.length) {
+      var gl = [];
+      for (var g3 = 0; g3 < src.gather.length; g3++) if (gl.indexOf(src.gather[g3].loc) === -1) gl.push(src.gather[g3].loc);
+      sum.push('Gathered in ' + gl.slice(0, 3).join(', ') + (gl.length > 3 ? ' and ' + (gl.length - 3) + ' more locations' : '') + '.');
+    }
+    if (src.quest.length) sum.push('Quest reward from ' + src.quest.length + ' quest' + (src.quest.length > 1 ? 's' : '') + '.');
+    if (src.arena && src.arena.length) sum.push('Arena challenge reward (' + src.arena.length + ' challenges).');
+    if (src.wypo.length) sum.push('Traded at the Wyporium.');
+    if (src.veggie.length) sum.push('Traded by the Veggie Elder.');
+    if (it.type === 'Armor' || it.type === 'Weapon') sum.unshift('This is a piece of equipment: its stats are in the ' + (it.type === 'Armor' ? 'Armory' : 'Weapon Forge') + ', this page lists its sources and uses.');
+    if (sum.length) {
+      html = '<div class="card"><div class="card-title">' + icon('info') + 'At a glance</div><div class="v" style="font-size:13px;line-height:1.6">' + sum.map(esc).join(' ') + '</div></div>' + html;
+    }
 
     if (src.gather.length) {
       out += '<div class="card"><div class="card-title">' + icon('pin') + 'Where to Gather</div>' +
